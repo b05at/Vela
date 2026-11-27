@@ -1,0 +1,75 @@
+package at.b05.vela
+
+import android.content.Intent
+import android.os.Bundle
+import android.os.SystemClock
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import at.b05.vela.data.Apps
+import at.b05.vela.data.HomeItem
+import at.b05.vela.ui.HomeScreen
+import at.b05.vela.ui.VelaTheme
+import at.b05.vela.ui.isDarkBackground
+
+/** Der eigentliche Startbildschirm – bewusst ohne App-Übersicht. */
+class HomeActivity : ComponentActivity() {
+
+    private val refresh = mutableIntStateOf(0)
+    private var lastLaunch = 0L
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val store = VelaApp.store
+        store.seedIfFirstRun(this)
+
+        // Zurück-Taste tut am Startbildschirm nichts
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {}
+        })
+
+        setContent {
+            VelaTheme {
+                val dark = store.look.isDarkBackground()
+                LaunchedEffect(dark) {
+                    val transparent = android.graphics.Color.TRANSPARENT
+                    enableEdgeToEdge(
+                        statusBarStyle = if (dark) SystemBarStyle.dark(transparent) else SystemBarStyle.light(transparent, transparent),
+                        navigationBarStyle = if (dark) SystemBarStyle.dark(transparent) else SystemBarStyle.light(transparent, transparent),
+                    )
+                }
+                HomeScreen(
+                    store = store,
+                    refreshKey = refresh.intValue,
+                    onOpenSettings = { openSettings() },
+                    onLaunch = { launch(it) },
+                )
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        Apps.clearIconCache()
+        refresh.intValue++
+    }
+
+    private fun openSettings() {
+        startActivity(Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    private fun launch(item: HomeItem) {
+        // Schutz vor versehentlichem Doppeltippen
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastLaunch < 1200) return
+        lastLaunch = now
+        if (!Apps.launch(this, item)) {
+            Toast.makeText(this, "„${item.label}“ konnte nicht geöffnet werden", Toast.LENGTH_LONG).show()
+        }
+    }
+}

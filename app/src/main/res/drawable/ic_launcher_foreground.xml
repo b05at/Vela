@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Haus -->
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M54,28 L27,51 L33,51 L33,78 L75,78 L75,51 L81,51 Z" />
+    <!-- vier große Kacheln im Haus -->
+    <path android:fillColor="#FF1565C0"
+        android:pathData="M40,52 h11 v10 h-11 z M57,52 h11 v10 h-11 z M40,66 h11 v8 h-11 z M57,66 h11 v8 h-11 z" />
+</vector>

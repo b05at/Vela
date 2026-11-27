@@ -1,0 +1,418 @@
+package at.b05.vela.ui
+
+import android.app.role.RoleManager
+import android.content.Intent
+import android.provider.Settings
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import at.b05.vela.BuildConfig
+import at.b05.vela.data.Apps
+import at.b05.vela.data.HomeItem
+import at.b05.vela.data.Images
+import at.b05.vela.data.ItemType
+import at.b05.vela.data.Store
+import at.b05.vela.update.UpdateInfo
+import at.b05.vela.update.Updater
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private sealed interface Screen {
+    data object Main : Screen
+    data object PickApps : Screen
+    data class Wizard(val editId: String?, val shared: SharedLink?) : Screen
+}
+
+/** Hintergrundfarben ohne Rot. */
+private val BgColors = listOf(
+    0xFFE3F2FD, 0xFFF5F0E6, 0xFFE8F5E9, 0xFFECEFF1, 0xFFFFFFFF,
+    0xFF0D1B2A, 0xFF263238, 0xFF004D40, 0xFF1A237E,
+)
+
+@Composable
+fun SettingsRoot(
+    store: Store,
+    shared: SharedLink?,
+    fromShare: Boolean,
+    onSharedConsumed: () -> Unit,
+    onClose: () -> Unit,
+) {
+    var screen by remember { mutableStateOf<Screen>(Screen.Main) }
+
+    LaunchedEffect(shared) {
+        if (shared != null) {
+            screen = Screen.Wizard(null, shared)
+            onSharedConsumed()
+        }
+    }
+
+    when (val s = screen) {
+        Screen.Main -> MainSettings(
+            store = store,
+            onPickApps = { screen = Screen.PickApps },
+            onNewLink = { screen = Screen.Wizard(null, null) },
+            onEdit = { screen = Screen.Wizard(it.id, null) },
+            onClose = onClose,
+        )
+        Screen.PickApps -> {
+            BackHandler { screen = Screen.Main }
+            AppPickerScreen(
+                title = "Apps am Startbildschirm",
+                onBack = { screen = Screen.Main },
+                isChecked = { store.hasApp(it) },
+                onToggle = { store.toggleApp(it) },
+            )
+        }
+        is Screen.Wizard -> {
+            val existing = s.editId?.let { id -> store.items.firstOrNull { it.id == id } }
+            WizardScreen(
+                store = store,
+                existing = existing,
+                shared = s.shared,
+                onDone = { if (s.shared != null && fromShare) onClose() else screen = Screen.Main },
+                onCancel = { if (s.shared != null && fromShare) onClose() else screen = Screen.Main },
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun MainSettings(
+    store: Store,
+    onPickApps: () -> Unit,
+    onNewLink: () -> Unit,
+    onEdit: (HomeItem) -> Unit,
+    onClose: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val look = store.look
+
+    var isDefault by remember { mutableStateOf(Apps.isDefaultHome(ctx)) }
+    val roleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        isDefault = Apps.isDefaultHome(ctx)
+    }
+    val pickBg = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { u ->
+        if (u != null) scope.launch {
+            val p = withContext(Dispatchers.IO) { Images.importUri(ctx, u, "bg", 2560, jpeg = true) }
+            if (p != null) store.updateLook { it.copy(bgImage = p) }
+            else Toast.makeText(ctx, "Bild konnte nicht geladen werden", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    var confirmDelete by remember { mutableStateOf<HomeItem?>(null) }
+    var showPinDialog by remember { mutableStateOf(false) }
+
+    // Updates
+    val updater = remember { Updater(ctx) }
+    var update by remember { mutableStateOf<UpdateInfo?>(null) }
+    var updateMsg by remember { mutableStateOf<String?>(null) }
+    var progress by remember { mutableStateOf<Float?>(null) }
+    fun checkUpdate() {
+        updateMsg = "Suche nach Updates …"
+        scope.launch {
+            try {
+                update = updater.check()
+                updateMsg = if (update == null) "Vela ist aktuell." else "Neue Version ${update?.version} verfügbar."
+            } catch (e: Exception) {
+                updateMsg = "Update-Prüfung fehlgeschlagen: ${e.message}"
+            }
+        }
+    }
+    LaunchedEffect(Unit) { checkUpdate() }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Vela – Einstellungen") },
+                actions = {
+                    TextButton(onClick = onClose) {
+                        Icon(Icons.Filled.Check, null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Fertig")
+                    }
+                },
+            )
+        }
+    ) { pad ->
+        Column(
+            Modifier
+                .padding(pad)
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+        ) {
+            // ---- Standard-Launcher ----
+            Section("Startbildschirm") {
+                if (isDefault) {
+                    Text("✓ Vela ist der Standard-Startbildschirm.", color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.SemiBold)
+                } else {
+                    Text("Vela ist noch nicht der Standard-Startbildschirm.")
+                }
+                OutlinedButton(onClick = {
+                    val rm = ctx.getSystemService(RoleManager::class.java)
+                    if (!isDefault && rm != null && rm.isRoleAvailable(RoleManager.ROLE_HOME) && !rm.isRoleHeld(RoleManager.ROLE_HOME)) {
+                        roleLauncher.launch(rm.createRequestRoleIntent(RoleManager.ROLE_HOME))
+                    } else {
+                        runCatching { roleLauncher.launch(Intent(Settings.ACTION_HOME_SETTINGS)) }
+                            .onFailure { roleLauncher.launch(Intent(Settings.ACTION_SETTINGS)) }
+                    }
+                }) { Text(if (isDefault) "Startbildschirm-App ändern" else "Als Startbildschirm festlegen") }
+                Text(
+                    "Einstellungen später öffnen: am Startbildschirm die Uhr 3 Sekunden gedrückt halten " +
+                        "oder die App „Vela Einstellungen“ starten.",
+                    fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            // ---- Symbole ----
+            Section("Symbole") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onPickApps, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Filled.Apps, null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Apps wählen")
+                    }
+                    Button(onClick = onNewLink, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Filled.Add, null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Sprung-Symbol")
+                    }
+                }
+                if (store.items.isEmpty()) {
+                    Text("Noch keine Symbole.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                store.items.forEachIndexed { index, item ->
+                    ItemRow(
+                        item = item,
+                        canUp = index > 0,
+                        canDown = index < store.items.lastIndex,
+                        onUp = { store.move(item.id, -1) },
+                        onDown = { store.move(item.id, 1) },
+                        onEdit = { onEdit(item) },
+                        onDelete = { confirmDelete = item },
+                    )
+                }
+            }
+
+            // ---- Darstellung ----
+            Section("Darstellung") {
+                Text("Spalten")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    (1..4).forEach { n ->
+                        FilterChip(
+                            selected = look.columns == n,
+                            onClick = { store.updateLook { it.copy(columns = n) } },
+                            label = { Text("$n", fontSize = 18.sp) },
+                        )
+                    }
+                }
+                Text("Symbolgröße")
+                Slider(
+                    value = look.iconScale, valueRange = 0.7f..1.5f,
+                    onValueChange = { v -> store.updateLook { it.copy(iconScale = v) } },
+                )
+                Text("Schriftgröße")
+                Slider(
+                    value = look.textScale, valueRange = 0.8f..1.6f,
+                    onValueChange = { v -> store.updateLook { it.copy(textScale = v) } },
+                )
+                SwitchRow("Beschriftung anzeigen", look.showLabels) { v -> store.updateLook { it.copy(showLabels = v) } }
+                SwitchRow("Uhr anzeigen", look.showClock) { v -> store.updateLook { it.copy(showClock = v) } }
+                SwitchRow("Datum anzeigen", look.showDate) { v -> store.updateLook { it.copy(showDate = v) } }
+            }
+
+            // ---- Hintergrund ----
+            Section("Hintergrund") {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    BgColors.forEach { c ->
+                        val sel = look.bgImage.isBlank() && look.bgColor == c
+                        Box(
+                            Modifier
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(c))
+                                .border(
+                                    BorderStroke(if (sel) 4.dp else 1.dp, if (sel) MaterialTheme.colorScheme.primary else Color(0xFFB0BEC5)),
+                                    RoundedCornerShape(12.dp),
+                                )
+                                .clickable { store.updateLook { it.copy(bgColor = c, bgImage = "") } }
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { pickBg.launch("image/*") }) { Text("Eigenes Bild …") }
+                    if (look.bgImage.isNotBlank()) {
+                        OutlinedButton(onClick = { store.updateLook { it.copy(bgImage = "") } }) { Text("Bild entfernen") }
+                    }
+                }
+                if (look.bgImage.isNotBlank()) {
+                    Text("Bild abdunkeln")
+                    Slider(
+                        value = look.bgDim, valueRange = 0f..0.6f,
+                        onValueChange = { v -> store.updateLook { it.copy(bgDim = v) } },
+                    )
+                }
+            }
+
+            // ---- Schutz ----
+            Section("Schutz") {
+                Text(if (look.pin.isBlank()) "Die Einstellungen sind ohne PIN zugänglich." else "Die Einstellungen sind mit einer PIN geschützt.")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { showPinDialog = true }) {
+                        Text(if (look.pin.isBlank()) "PIN festlegen" else "PIN ändern")
+                    }
+                    if (look.pin.isNotBlank()) {
+                        OutlinedButton(onClick = { store.updateLook { it.copy(pin = "") } }) { Text("PIN entfernen") }
+                    }
+                }
+            }
+
+            // ---- Updates ----
+            Section("Updates") {
+                Text("Installierte Version: ${BuildConfig.VERSION_NAME}")
+                updateMsg?.let { Text(it, fontSize = 14.sp) }
+                progress?.let { LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth()) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { checkUpdate() }) { Text("Nach Updates suchen") }
+                    val info = update
+                    if (info != null && progress == null) {
+                        Button(onClick = {
+                            if (!updater.canInstall()) {
+                                updater.openInstallPermissionSettings()
+                            } else {
+                                scope.launch {
+                                    try {
+                                        progress = 0f
+                                        val f = updater.download(info) { p -> progress = p }
+                                        progress = null
+                                        updater.install(f)
+                                    } catch (e: Exception) {
+                                        progress = null
+                                        updateMsg = "Download fehlgeschlagen: ${e.message}"
+                                    }
+                                }
+                            }
+                        }) { Text("Installieren") }
+                    }
+                }
+            }
+            Spacer(Modifier.size(24.dp))
+        }
+    }
+
+    confirmDelete?.let { item ->
+        AlertDialog(
+            onDismissRequest = { confirmDelete = null },
+            title = { Text("Symbol entfernen?") },
+            text = { Text("„${item.label}“ wird vom Startbildschirm entfernt.") },
+            confirmButton = { TextButton(onClick = { store.remove(item.id); confirmDelete = null }) { Text("Entfernen") } },
+            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Abbrechen") } },
+        )
+    }
+    if (showPinDialog) {
+        PinSetDialog(
+            onDismiss = { showPinDialog = false },
+            onSet = { pin -> store.updateLook { it.copy(pin = pin) }; showPinDialog = false },
+        )
+    }
+}
+
+@Composable
+private fun ItemRow(
+    item: HomeItem,
+    canUp: Boolean,
+    canDown: Boolean,
+    onUp: () -> Unit,
+    onDown: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    val subtitle = remember(item) {
+        when (item.type) {
+            ItemType.APP -> "App"
+            ItemType.LINK -> "Sprung" + if (item.packageName.isNotBlank()) " · " + Apps.appLabel(ctx, item.packageName) else ""
+        }
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.White)
+            .clickable(onClick = onEdit)
+            .padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ItemIcon(item, 44.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(item.label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        IconButton(onClick = onUp, enabled = canUp) { Icon(Icons.Filled.KeyboardArrowUp, "Nach oben") }
+        IconButton(onClick = onDown, enabled = canDown) { Icon(Icons.Filled.KeyboardArrowDown, "Nach unten") }
+        IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, "Bearbeiten") }
+        IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, "Entfernen") }
+    }
+}
