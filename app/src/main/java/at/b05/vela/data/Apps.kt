@@ -60,7 +60,7 @@ object Apps {
     /** Symbole, deren App deinstalliert wurde, werden am Startbildschirm ausgeblendet. */
     fun isAvailable(ctx: Context, item: HomeItem): Boolean = when (item.type) {
         ItemType.APP -> isInstalled(ctx, item.packageName)
-        ItemType.LINK -> item.packageName.isBlank() || isInstalled(ctx, item.packageName)
+        ItemType.LINK -> item.packageName.isBlank() || item.packageName == Links.BROWSER || isInstalled(ctx, item.packageName)
     }
 
     fun appLabel(ctx: Context, pkg: String): String = try {
@@ -157,7 +157,11 @@ object Apps {
     /** Paket, dessen Symbol ein Eintrag standardmäßig zeigt. */
     fun iconPackage(ctx: Context, item: HomeItem): String = when (item.type) {
         ItemType.APP -> item.packageName
-        ItemType.LINK -> item.packageName.ifBlank { Links.defaultHandler(ctx, item.uri) ?: "" }
+        ItemType.LINK -> when (item.packageName) {
+            Links.BROWSER -> Links.defaultBrowser(ctx) ?: ""
+            "" -> Links.defaultHandler(ctx, item.uri) ?: ""
+            else -> item.packageName
+        }
     }
 
     /** Standard-Symbol eines Eintrags: App-Symbol bzw. Symbol der App, die den Link öffnet. */

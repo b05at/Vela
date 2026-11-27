@@ -19,9 +19,20 @@ data class LinkTarget(
     enum class Kind { DETECTED, GUESSED, BROWSER, CHOSEN }
 }
 
-data class PageMeta(val title: String?, val image: String?)
+data class PageMeta(val title: String?, val image: String?, val icon: String? = null)
 
 object Links {
+
+    /** Platzhalter-Ziel: immer im Standardbrowser öffnen (auch wenn eine App den Link beansprucht). */
+    const val BROWSER = "@browser"
+
+    /** Paket des Standardbrowsers (oder irgendeines Browsers, wenn keiner als Standard gesetzt ist). */
+    fun defaultBrowser(ctx: Context): String? = runCatching {
+        val i = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com/")).addCategory(Intent.CATEGORY_BROWSABLE)
+        ctx.packageManager.resolveActivity(i, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+            ?.takeIf { it != "android" }
+            ?: browserPackages(ctx).firstOrNull()
+    }.getOrNull()
 
     private val urlRegex = Regex("""(?i)\b([a-z][a-z0-9+.\-]{1,30}://[^\s<>"'“”„«»]+)""")
     private val bareHostRegex = Regex("""(?i)\b((?:www\.)?[a-z0-9\-]+(?:\.[a-z0-9\-]+)*\.[a-z]{2,}(?:/[^\s<>"'“”„«»]*)?)""")
@@ -44,7 +55,8 @@ object Links {
     }
 
     /** Öffnet den Link – bevorzugt in der gewählten App, sonst wie Android es entscheidet. */
-    fun open(ctx: Context, uri: String, pkg: String): Boolean {
+    fun open(ctx: Context, uri: String, target: String): Boolean {
+        val pkg = if (target == BROWSER) defaultBrowser(ctx).orEmpty() else target
         val base = runCatching { intentFor(uri) }.getOrNull() ?: return false
         if (pkg.isNotBlank()) {
             try {
@@ -149,9 +161,28 @@ object Links {
                 val image = (meta(html, "og:image") ?: meta(html, "og:image:url") ?: meta(html, "twitter:image"))
                     ?.let { unescape(it) }
                     ?.let { runCatching { URL(URL(finalUrl), it).toString() }.getOrNull() }
-                PageMeta(title?.takeIf { it.isNotBlank() }, image)
+                val icon = pageIcon(html, finalUrl)
+                PageMeta(title?.takeIf { it.isNotBlank() }, image, icon)
             }
         }.getOrDefault(PageMeta(null, null))
+    }
+
+    /** Bestes Webseiten-Symbol: apple-touch-icon, sonst großes Favicon, sonst /apple-touch-icon.png. */
+    private fun pageIcon(html: String, base: String): String? {
+        val links = Regex("""<link\b[^>]*>""", RegexOption.IGNORE_CASE).findAll(html).map { it.value }.toList()
+        fun attr(tag: String, name: String): String? =
+            Regex("""\b$name\s*=\s*["']([^"']*)["']""", RegexOption.IGNORE_CASE).find(tag)?.groupValues?.get(1)
+        fun abs(href: String?) = href?.let { runCatching { URL(URL(base), unescape(it)).toString() }.getOrNull() }
+        val withRel = links.mapNotNull { t -> attr(t, "rel")?.lowercase()?.let { rel -> rel to t } }
+        withRel.firstOrNull { it.first.contains("apple-touch-icon") }?.let { return abs(attr(it.second, "href")) }
+        val icons = withRel.filter { it.first.split(' ').contains("icon") }
+        val best = icons.maxByOrNull { (_, t) ->
+            attr(t, "sizes")?.substringBefore('x')?.toIntOrNull() ?: if (attr(t, "type")?.contains("svg") == true) -1 else 0
+        }
+        if (best != null && (attr(best.second, "sizes")?.substringBefore('x')?.toIntOrNull() ?: 0) >= 96) {
+            return abs(attr(best.second, "href"))
+        }
+        return abs("/apple-touch-icon.png")
     }
 
     private fun meta(html: String, key: String): String? {

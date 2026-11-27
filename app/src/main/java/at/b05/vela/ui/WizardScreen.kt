@@ -1,5 +1,6 @@
 package at.b05.vela.ui
 
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -81,7 +82,7 @@ import kotlinx.coroutines.withContext
 /** Was aus einer anderen App geteilt wurde (z. B. ZDF-App → Teilen → Vela). */
 data class SharedLink(val text: String, val subject: String?)
 
-private enum class IconChoice { DEFAULT, THUMB, SYMBOL, CUSTOM }
+private enum class IconChoice { DEFAULT, FAVICON, THUMB, SYMBOL, CUSTOM }
 
 /**
  * Assistent für eigene Symbole:
@@ -96,6 +97,7 @@ fun WizardScreen(
     store: Store,
     existing: HomeItem?,
     shared: SharedLink?,
+    webMode: Boolean = false,
     onDone: () -> Unit,
     onCancel: () -> Unit,
 ) {
@@ -103,6 +105,8 @@ fun WizardScreen(
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
     val isApp = existing?.type == ItemType.APP
+    // Webseite anheften: öffnet immer im Standardbrowser, Schritt „Ziel-App“ entfällt
+    val web = webMode || existing?.packageName == Links.BROWSER
 
     var step by remember { mutableIntStateOf(if (existing != null) 3 else 1) }
     var linkText by remember { mutableStateOf(existing?.uri ?: shared?.text.orEmpty()) }
@@ -110,12 +114,13 @@ fun WizardScreen(
     var uri by remember { mutableStateOf(existing?.uri.orEmpty()) }
     var targets by remember { mutableStateOf<List<LinkTarget>>(emptyList()) }
     var targetsLoading by remember { mutableStateOf(false) }
-    var targetPkg by remember { mutableStateOf(existing?.packageName.orEmpty()) }
+    var targetPkg by remember { mutableStateOf(if (web) Links.BROWSER else existing?.packageName.orEmpty()) }
     var pickingApp by remember { mutableStateOf(false) }
 
     var name by remember { mutableStateOf(existing?.label.orEmpty()) }
     var nameEdited by remember { mutableStateOf(existing != null) }
     var thumbPath by remember { mutableStateOf<String?>(null) }
+    var favPath by remember { mutableStateOf<String?>(null) }
     var metaLoading by remember { mutableStateOf(false) }
 
     var choice by remember {
@@ -176,6 +181,17 @@ fun WizardScreen(
                     if (existing == null && choice == IconChoice.DEFAULT) choice = IconChoice.THUMB
                 }
             }
+            val ic = meta.icon
+            if (ic != null) {
+                val p = runCatching {
+                    val bytes = fetchBytes(ic)
+                    withContext(Dispatchers.IO) { Images.importBytes(ctx, bytes, "icons", 512, minPx = 96) }
+                }.getOrNull()
+                if (p != null) {
+                    favPath = p
+                    if (existing == null && web && choice != IconChoice.SYMBOL && choice != IconChoice.CUSTOM) choice = IconChoice.FAVICON
+                }
+            }
             metaLoading = false
         }
     }
@@ -189,18 +205,21 @@ fun WizardScreen(
         linkError = null
         val changed = u != uri
         uri = u
-        if (changed || targets.isEmpty()) loadTargets(u)
+        if (!web && (changed || targets.isEmpty())) loadTargets(u)
         if (changed) {
-            if (!nameEdited) name = Links.nameFromUri(u)
+            if (!nameEdited) name = if (web) (Uri.parse(u).host?.removePrefix("www.") ?: Links.nameFromUri(u)) else Links.nameFromUri(u)
             loadMeta(u)
         }
-        step = 2
+        if (web) {
+            targetPkg = Links.BROWSER
+            step = 3
+        } else step = 2
     }
 
     // Geteilter Link: sofort auslesen
     LaunchedEffect(Unit) {
         if (existing == null && shared != null) analyze()
-        if (existing != null && existing.type == ItemType.LINK) loadTargets(existing.uri)
+        if (existing != null && existing.type == ItemType.LINK && !web) loadTargets(existing.uri)
     }
 
     fun buildItem(): HomeItem {
@@ -208,10 +227,11 @@ fun WizardScreen(
         val mode = when (choice) {
             IconChoice.DEFAULT -> IconMode.DEFAULT
             IconChoice.SYMBOL -> IconMode.SYMBOL
-            IconChoice.THUMB, IconChoice.CUSTOM -> IconMode.IMAGE
+            IconChoice.THUMB, IconChoice.CUSTOM, IconChoice.FAVICON -> IconMode.IMAGE
         }
         val img = when (choice) {
             IconChoice.THUMB -> thumbPath.orEmpty()
+            IconChoice.FAVICON -> favPath.orEmpty()
             IconChoice.CUSTOM -> customPath
             else -> ""
         }
@@ -242,7 +262,10 @@ fun WizardScreen(
     }
 
     val minStep = if (existing != null) 3 else 1
-    BackHandler { if (step > minStep && !isApp) step-- else onCancel() }
+    fun goBack() {
+        if (isApp || step <= minStep) onCancel() else step = if (web && step == 3) 1 else step - 1
+    }
+    BackHandler { goBack() }
 
     Scaffold(
         topBar = {
@@ -251,13 +274,15 @@ fun WizardScreen(
                     Text(
                         when {
                             isApp -> "Symbol bearbeiten"
+                            web && existing != null -> "Webseite bearbeiten"
+                            web -> "Webseite anheften"
                             existing != null -> "Sprung-Symbol bearbeiten"
                             else -> "Neues Sprung-Symbol"
                         }
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = { if (step > minStep && !isApp) step-- else onCancel() }) {
+                    IconButton(onClick = { goBack() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück")
                     }
                 },
@@ -273,12 +298,16 @@ fun WizardScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            if (!isApp) StepIndicator(step)
+            if (!isApp) StepIndicator(step, web)
 
             when (step) {
                 1 -> {
-                    Text("1. Link", style = MaterialTheme.typography.titleLarge)
-                    Text(
+                    Text(if (web) "1. Adresse" else "1. Link", style = MaterialTheme.typography.titleLarge)
+                    if (web) Text(
+                        "Adresse der Webseite eingeben (z. B. orf.at) – oder im Browser auf „Teilen“ tippen und " +
+                            "„Als Symbol auf Vela“ wählen. Die Seite öffnet sich immer im Standardbrowser.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ) else Text(
                         "Tipp: In der ZDF-App (oder jeder anderen App) bei einer Sendung auf „Teilen“ tippen und " +
                             "„Als Symbol auf Vela“ wählen – dann wird der Link automatisch übernommen. " +
                             "Oder hier einen Link bzw. Deeplink einfügen.",
@@ -287,7 +316,7 @@ fun WizardScreen(
                     OutlinedTextField(
                         value = linkText,
                         onValueChange = { linkText = it; linkError = null },
-                        label = { Text("Link oder geteilter Text") },
+                        label = { Text(if (web) "Webadresse" else "Link oder geteilter Text") },
                         isError = linkError != null,
                         supportingText = { linkError?.let { Text(it) } },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
@@ -302,7 +331,7 @@ fun WizardScreen(
                         Text("Aus Zwischenablage einfügen")
                     }
                     Button(onClick = { analyze() }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-                        Text("Link auslesen", fontSize = 17.sp)
+                        Text(if (web) "Weiter" else "Link auslesen", fontSize = 17.sp)
                     }
                 }
 
@@ -322,6 +351,9 @@ fun WizardScreen(
                         }
                     } else {
                         TargetRow("", "Automatisch (Android entscheidet)", null, targetPkg == "") { targetPkg = "" }
+                        TargetRow(Links.defaultBrowser(ctx).orEmpty(), "Standardbrowser", "Webseite", targetPkg == Links.BROWSER) {
+                            targetPkg = Links.BROWSER
+                        }
                         targets.forEach { t ->
                             val tag = when (t.kind) {
                                 LinkTarget.Kind.DETECTED -> "erkannt"
@@ -353,7 +385,7 @@ fun WizardScreen(
                 }
 
                 else -> {
-                    if (!isApp) Text("3. Symbol & Name", style = MaterialTheme.typography.titleLarge)
+                    if (!isApp) Text(if (web) "2. Symbol & Name" else "3. Symbol & Name", style = MaterialTheme.typography.titleLarge)
                     val preview = buildItem()
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                         Surface(shape = RoundedCornerShape(24.dp), color = Color.White, shadowElevation = 3.dp) {
@@ -383,7 +415,11 @@ fun WizardScreen(
                     Text("Symbol", style = MaterialTheme.typography.titleMedium)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         FilterChip(selected = choice == IconChoice.DEFAULT, onClick = { choice = IconChoice.DEFAULT },
-                            label = { Text("Standard (App)") })
+                            label = { Text(if (web) "Browser" else "Standard (App)") })
+                        if (favPath != null) {
+                            FilterChip(selected = choice == IconChoice.FAVICON, onClick = { choice = IconChoice.FAVICON },
+                                label = { Text("Webseiten-Symbol") })
+                        }
                         if (thumbPath != null) {
                             FilterChip(selected = choice == IconChoice.THUMB, onClick = { choice = IconChoice.THUMB },
                                 label = { Text("Vorschaubild") })
@@ -443,7 +479,7 @@ fun WizardScreen(
                         modifier = Modifier.fillMaxWidth().height(56.dp),
                     ) { Text("Speichern", fontSize = 18.sp) }
                     if (!isApp && existing != null) {
-                        OutlinedButton(onClick = { step = 1 }, modifier = Modifier.fillMaxWidth()) { Text("Link oder Ziel-App ändern") }
+                        OutlinedButton(onClick = { step = 1 }, modifier = Modifier.fillMaxWidth()) { Text(if (web) "Adresse ändern" else "Link oder Ziel-App ändern") }
                     }
                 }
             }
@@ -452,11 +488,13 @@ fun WizardScreen(
 }
 
 @Composable
-private fun StepIndicator(step: Int) {
+private fun StepIndicator(step: Int, web: Boolean) {
+    // Webseite: nur „Adresse“ (Schritt 1) und „Symbol“ (Schritt 3)
+    val steps = if (web) listOf(1 to "Adresse", 3 to "Symbol") else listOf(1 to "Link", 2 to "Ziel-App", 3 to "Symbol")
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf("Link", "Ziel-App", "Symbol").forEachIndexed { i, label ->
-            val active = step == i + 1
-            val done = step > i + 1
+        steps.forEachIndexed { i, (stepNo, label) ->
+            val active = step == stepNo
+            val done = step > stepNo
             Surface(
                 shape = RoundedCornerShape(50),
                 color = when {

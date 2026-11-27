@@ -8,6 +8,7 @@ Einfacher, seniorentauglicher Android-Startbildschirm (Launcher) mit großen Sym
 - **Keine App-Übersicht** – angezeigt wird nur, was in den Einstellungen ausgewählt wurde
 - **Wählbarer Hintergrund**: Farben (ohne Rot), eigenes Foto oder das **Systemhintergrundbild** (inkl. Zugang zur System-Hintergrundauswahl), optional abgedunkelt
 - **Einheitliche Symbole**: App-Symbole werden in dieselbe abgerundete Form gebracht; Kachelstile *Farbig* (Farbton passend zum Symbol), *Hell* und *Glas*
+- **Webseiten anheften**: öffnen immer im Standardbrowser, mit automatisch geladenem Webseiten-Symbol
 - **Sprung-Symbole (Deeplinks)**: eigene Symbole, die direkt an eine bestimmte Stelle in einer App führen – z. B. zu einer Sendung in der ZDF-App
 - **Assistent** für Sprung-Symbole:
   1. Link übernehmen – in der App (z. B. ZDF) auf *Teilen* → **„Als Symbol auf Vela“**, oder Link/Deeplink einfügen

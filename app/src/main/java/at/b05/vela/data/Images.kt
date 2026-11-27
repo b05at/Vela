@@ -42,8 +42,9 @@ object Images {
         save(ctx, bmp, sub, jpeg).absolutePath
     }.getOrNull()
 
-    fun importBytes(ctx: Context, bytes: ByteArray, sub: String, maxPx: Int): String? = runCatching {
+    fun importBytes(ctx: Context, bytes: ByteArray, sub: String, maxPx: Int, minPx: Int = 0): String? = runCatching {
         val bmp = decode(ImageDecoder.createSource(ByteBuffer.wrap(bytes)), maxPx)
+        if (minOf(bmp.width, bmp.height) < minPx) return@runCatching null
         save(ctx, bmp, sub, false).absolutePath
     }.getOrNull()
 

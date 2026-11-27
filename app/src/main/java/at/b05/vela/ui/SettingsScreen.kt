@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -73,6 +74,7 @@ import at.b05.vela.data.Apps
 import at.b05.vela.data.HomeItem
 import at.b05.vela.data.Images
 import at.b05.vela.data.ItemType
+import at.b05.vela.data.Links
 import at.b05.vela.data.Store
 import at.b05.vela.update.UpdateInfo
 import at.b05.vela.update.Updater
@@ -83,7 +85,7 @@ import kotlinx.coroutines.withContext
 private sealed interface Screen {
     data object Main : Screen
     data object PickApps : Screen
-    data class Wizard(val editId: String?, val shared: SharedLink?) : Screen
+    data class Wizard(val editId: String?, val shared: SharedLink?, val web: Boolean = false) : Screen
 }
 
 /** Hintergrundfarben ohne Rot. */
@@ -114,6 +116,7 @@ fun SettingsRoot(
             store = store,
             onPickApps = { screen = Screen.PickApps },
             onNewLink = { screen = Screen.Wizard(null, null) },
+            onNewWeb = { screen = Screen.Wizard(null, null, web = true) },
             onEdit = { screen = Screen.Wizard(it.id, null) },
             onClose = onClose,
         )
@@ -132,6 +135,7 @@ fun SettingsRoot(
                 store = store,
                 existing = existing,
                 shared = s.shared,
+                webMode = s.web,
                 onDone = { if (s.shared != null && fromShare) onClose() else screen = Screen.Main },
                 onCancel = { if (s.shared != null && fromShare) onClose() else screen = Screen.Main },
             )
@@ -145,6 +149,7 @@ private fun MainSettings(
     store: Store,
     onPickApps: () -> Unit,
     onNewLink: () -> Unit,
+    onNewWeb: () -> Unit,
     onEdit: (HomeItem) -> Unit,
     onClose: () -> Unit,
 ) {
@@ -242,6 +247,11 @@ private fun MainSettings(
                         Spacer(Modifier.width(6.dp))
                         Text("Sprung-Symbol")
                     }
+                }
+                OutlinedButton(onClick = onNewWeb, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Filled.Language, null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Webseite anheften")
                 }
                 if (store.items.isEmpty()) {
                     Text("Noch keine Symbole.", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -436,7 +446,11 @@ private fun ItemRow(
     val subtitle = remember(item) {
         when (item.type) {
             ItemType.APP -> "App"
-            ItemType.LINK -> "Sprung" + if (item.packageName.isNotBlank()) " · " + Apps.appLabel(ctx, item.packageName) else ""
+            ItemType.LINK -> when (item.packageName) {
+                Links.BROWSER -> "Webseite · Browser"
+                "" -> "Sprung"
+                else -> "Sprung · " + Apps.appLabel(ctx, item.packageName)
+            }
         }
     }
     Row(
