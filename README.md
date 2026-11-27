@@ -6,7 +6,8 @@ Einfacher, seniorentauglicher Android-Startbildschirm (Launcher) mit großen Sym
 
 - **Große Kacheln** mit Uhr und Datum, 1–4 Spalten, Symbol- und Schriftgröße einstellbar
 - **Keine App-Übersicht** – angezeigt wird nur, was in den Einstellungen ausgewählt wurde
-- **Wählbarer Hintergrund**: Farben (ohne Rot) oder ein eigenes Foto, optional abgedunkelt
+- **Wählbarer Hintergrund**: Farben (ohne Rot), eigenes Foto oder das **Systemhintergrundbild** (inkl. Zugang zur System-Hintergrundauswahl), optional abgedunkelt
+- **Einheitliche Symbole**: App-Symbole werden in dieselbe abgerundete Form gebracht; Kachelstile *Farbig* (Farbton passend zum Symbol), *Hell* und *Glas*
 - **Sprung-Symbole (Deeplinks)**: eigene Symbole, die direkt an eine bestimmte Stelle in einer App führen – z. B. zu einer Sendung in der ZDF-App
 - **Assistent** für Sprung-Symbole:
   1. Link übernehmen – in der App (z. B. ZDF) auf *Teilen* → **„Als Symbol auf Vela“**, oder Link/Deeplink einfügen
@@ -15,6 +16,15 @@ Einfacher, seniorentauglicher Android-Startbildschirm (Launcher) mit großen Sym
 - **Versteckte Einstellungen**: App „Vela Einstellungen“ starten oder am Startbildschirm die Uhr **3 Sekunden gedrückt halten**; optional mit PIN
 - Zurück-Taste und Doppeltippen werden am Startbildschirm abgefangen
 - **Updates direkt in der App** über GitHub-Releases
+
+## Android TV
+
+Eigene APK `Vela-TV-x.apk` (App-ID `at.b05.vela.tv`), parallel zur Handy-Version installierbar:
+
+- Bedienung mit der Fernbedienung (D-Pad), fokussierte Kachel wird vergrößert und umrandet
+- Apps mit TV-Banner werden im Banner-Format gezeigt
+- Einstellungen: nach oben zur Uhr gehen und **OK 3 Sekunden halten** – oder „Vela TV Einstellungen“ in der App-Liste
+- Hinweis: Google TV / Chromecast erlaubt keinen eigenen Standard-Startbildschirm. Auf vielen anderen Android-TV-Boxen und Fire TV (über Umwege) geht es.
 
 ## Installation
 

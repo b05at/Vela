@@ -155,7 +155,7 @@ private fun MainSettings(
     val pickBg = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { u ->
         if (u != null) scope.launch {
             val p = withContext(Dispatchers.IO) { Images.importUri(ctx, u, "bg", 2560, jpeg = true) }
-            if (p != null) store.updateLook { it.copy(bgImage = p) }
+            if (p != null) store.updateLook { it.copy(bgImage = p, bgMode = "image") }
             else Toast.makeText(ctx, "Bild konnte nicht geladen werden", Toast.LENGTH_SHORT).show()
         }
     }
@@ -219,7 +219,7 @@ private fun MainSettings(
                     }
                 }) { Text(if (isDefault) "Startbildschirm-App ändern" else "Als Startbildschirm festlegen") }
                 Text(
-                    "Einstellungen später öffnen: am Startbildschirm die Uhr 3 Sekunden gedrückt halten " +
+                    (if (BuildConfig.IS_TV) "Einstellungen später öffnen: am Startbildschirm nach oben zur Uhr gehen und OK 3 Sekunden halten " else "Einstellungen später öffnen: am Startbildschirm die Uhr 3 Sekunden gedrückt halten ") +
                         "oder die App „Vela Einstellungen“ starten.",
                     fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -267,6 +267,16 @@ private fun MainSettings(
                         )
                     }
                 }
+                Text("Kachelstil")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("color" to "Farbig", "light" to "Hell", "glass" to "Glas").forEach { (key, label) ->
+                        FilterChip(
+                            selected = look.tileStyle == key,
+                            onClick = { store.updateLook { it.copy(tileStyle = key) } },
+                            label = { Text(label, fontSize = 16.sp) },
+                        )
+                    }
+                }
                 Text("Symbolgröße")
                 Slider(
                     value = look.iconScale, valueRange = 0.7f..1.5f,
@@ -286,7 +296,7 @@ private fun MainSettings(
             Section("Hintergrund") {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     BgColors.forEach { c ->
-                        val sel = look.bgImage.isBlank() && look.bgColor == c
+                        val sel = look.bgMode == "color" && look.bgColor == c
                         Box(
                             Modifier
                                 .size(48.dp)
@@ -296,18 +306,45 @@ private fun MainSettings(
                                     BorderStroke(if (sel) 4.dp else 1.dp, if (sel) MaterialTheme.colorScheme.primary else Color(0xFFB0BEC5)),
                                     RoundedCornerShape(12.dp),
                                 )
-                                .clickable { store.updateLook { it.copy(bgColor = c, bgImage = "") } }
+                                .clickable { store.updateLook { it.copy(bgColor = c, bgMode = "color") } }
                         )
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { pickBg.launch("image/*") }) { Text("Eigenes Bild …") }
-                    if (look.bgImage.isNotBlank()) {
-                        OutlinedButton(onClick = { store.updateLook { it.copy(bgImage = "") } }) { Text("Bild entfernen") }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    FilterChip(
+                        selected = look.bgMode == "system",
+                        onClick = { store.updateLook { it.copy(bgMode = "system") } },
+                        label = { Text("Systemhintergrund") },
+                    )
+                    FilterChip(
+                        selected = look.bgMode == "image",
+                        onClick = {
+                            if (look.bgImage.isNotBlank()) store.updateLook { it.copy(bgMode = "image") } else pickBg.launch("image/*")
+                        },
+                        label = { Text("Eigenes Foto") },
+                    )
+                }
+                if (look.bgMode == "system") {
+                    Text(
+                        "Zeigt das Hintergrundbild von Android. Über den Knopf öffnest du die Hintergrund-Auswahl " +
+                            "des Systems mit den mitgelieferten Bildern.",
+                        fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedButton(onClick = {
+                        val ok = runCatching {
+                            ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), "Hintergrund wählen"))
+                        }.isSuccess
+                        if (!ok) Toast.makeText(ctx, "Auf diesem Gerät gibt es keine Hintergrund-Auswahl", Toast.LENGTH_LONG).show()
+                    }) { Text("Systemhintergrund ändern …") }
+                }
+                if (look.bgMode == "image") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { pickBg.launch("image/*") }) { Text("Anderes Foto …") }
+                        OutlinedButton(onClick = { store.updateLook { it.copy(bgImage = "", bgMode = "color") } }) { Text("Foto entfernen") }
                     }
                 }
-                if (look.bgImage.isNotBlank()) {
-                    Text("Bild abdunkeln")
+                if (look.bgMode != "color") {
+                    Text("Abdunkeln")
                     Slider(
                         value = look.bgDim, valueRange = 0f..0.6f,
                         onValueChange = { v -> store.updateLook { it.copy(bgDim = v) } },

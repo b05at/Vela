@@ -37,7 +37,15 @@ import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.lerp
+import at.b05.vela.data.ItemType
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -96,11 +104,22 @@ object Symbols {
 
 @Composable
 fun SymbolIcon(key: String, color: Color, size: Dp, modifier: Modifier = Modifier) {
+    // Leichter Verlauf + Glanz oben, wirkt hochwertiger als eine flache Fläche
+    val top = lerp(color, Color.White, 0.22f)
+    val bottom = lerp(color, Color.Black, 0.12f)
     Box(
-        modifier.size(size).clip(RoundedCornerShape(size * 0.24f)).background(color),
+        modifier
+            .size(size)
+            .clip(RoundedCornerShape(size * 0.26f))
+            .background(Brush.linearGradient(listOf(top, bottom))),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(Symbols.get(key), contentDescription = null, tint = Color.White, modifier = Modifier.size(size * 0.62f))
+        Box(
+            Modifier
+                .matchParentSize()
+                .background(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.18f), 0.5f to Color.Transparent))
+        )
+        Icon(Symbols.get(key), contentDescription = null, tint = Color.White, modifier = Modifier.size(size * 0.58f))
     }
 }
 
@@ -110,11 +129,25 @@ fun BitmapIcon(bmp: ImageBitmap, size: Dp, rounded: Boolean, modifier: Modifier 
         bitmap = bmp,
         contentDescription = null,
         contentScale = if (rounded) ContentScale.Crop else ContentScale.Fit,
-        modifier = modifier.size(size).let { if (rounded) it.clip(RoundedCornerShape(size * 0.24f)) else it },
+        modifier = modifier.size(size).let { if (rounded) it.clip(RoundedCornerShape(size * 0.26f)) else it },
     )
 }
 
-/** Zeichnet das Symbol eines Eintrags – App-Symbol, eingebautes Symbol oder Bild. */
+/** Akzentfarbe eines Eintrags (für farbige Kacheln): Symbolfarbe, Bildfarbe oder Farbe des App-Symbols. */
+@Composable
+fun rememberAccent(item: HomeItem): Color? {
+    val ctx = LocalContext.current
+    val accent by produceState<Int?>(initialValue = null, item.iconMode, item.color, item.imagePath, item.packageName, item.className, item.uri) {
+        value = when (item.iconMode) {
+            IconMode.SYMBOL -> item.color.toInt()
+            IconMode.IMAGE -> withContext(Dispatchers.IO) { Images.load(item.imagePath)?.let { Apps.accentOf(it.asAndroidBitmap()) } }
+            IconMode.DEFAULT -> withContext(Dispatchers.IO) { Apps.defaultIcon(ctx, item)?.accent }
+        }
+    }
+    return accent?.let { Color(it) }
+}
+
+/** Zeichnet das Symbol eines Eintrags – einheitliches App-Symbol, eingebautes Symbol oder Bild. */
 @Composable
 fun ItemIcon(item: HomeItem, size: Dp, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
@@ -126,8 +159,14 @@ fun ItemIcon(item: HomeItem, size: Dp, modifier: Modifier = Modifier) {
             else SymbolIcon("star", Color(item.color), size, modifier)
         }
         IconMode.DEFAULT -> {
-            val bmp = remember(item.type, item.packageName, item.className, item.uri) { Apps.defaultIcon(ctx, item) }
-            if (bmp != null) BitmapIcon(bmp, size, rounded = false, modifier = modifier)
+            val icon by produceState(
+                initialValue = Apps.peekIcon(Apps.iconPackage(ctx, item), if (item.type == ItemType.APP) item.className else ""),
+                item.type, item.packageName, item.className, item.uri,
+            ) {
+                value = withContext(Dispatchers.IO) { Apps.defaultIcon(ctx, item) }
+            }
+            val img = icon?.image
+            if (img != null) BitmapIcon(img, size, rounded = false, modifier = modifier)
             else SymbolIcon("web", Color(item.color), size, modifier)
         }
     }

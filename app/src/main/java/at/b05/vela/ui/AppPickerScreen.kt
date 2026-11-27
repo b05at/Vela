@@ -43,10 +43,10 @@ import kotlinx.coroutines.withContext
 @Composable
 fun AppRowIcon(pkg: String, cls: String, sizeDp: Int = 44) {
     val ctx = LocalContext.current
-    val bmp by produceState(initialValue = Apps.peekIcon(pkg, cls), pkg, cls) {
+    val icon by produceState(initialValue = Apps.peekIcon(pkg, cls), pkg, cls) {
         value = withContext(Dispatchers.IO) { Apps.appIcon(ctx, pkg, cls) }
     }
-    val b = bmp
+    val b = icon?.image
     if (b != null) BitmapIcon(b, sizeDp.dp, rounded = false) else Spacer(Modifier.size(sizeDp.dp))
 }
 

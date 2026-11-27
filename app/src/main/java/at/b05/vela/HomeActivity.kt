@@ -1,6 +1,8 @@
 package at.b05.vela
 
 import android.content.Intent
+import android.graphics.drawable.ColorDrawable
+import android.view.WindowManager
 import android.os.Bundle
 import android.os.SystemClock
 import android.widget.Toast
@@ -36,6 +38,8 @@ class HomeActivity : ComponentActivity() {
         setContent {
             VelaTheme {
                 val dark = store.look.isDarkBackground()
+                val systemWallpaper = store.look.bgMode == "system"
+                LaunchedEffect(systemWallpaper) { applyWallpaperMode(systemWallpaper) }
                 LaunchedEffect(dark) {
                     val transparent = android.graphics.Color.TRANSPARENT
                     enableEdgeToEdge(
@@ -46,6 +50,7 @@ class HomeActivity : ComponentActivity() {
                 HomeScreen(
                     store = store,
                     refreshKey = refresh.intValue,
+                    tv = BuildConfig.IS_TV,
                     onOpenSettings = { openSettings() },
                     onLaunch = { launch(it) },
                 )
@@ -57,6 +62,17 @@ class HomeActivity : ComponentActivity() {
         super.onResume()
         Apps.clearIconCache()
         refresh.intValue++
+    }
+
+    /** Systemhintergrund: Fenster durchsichtig machen, damit Android das Hintergrundbild darunter zeichnet. */
+    private fun applyWallpaperMode(system: Boolean) {
+        if (system) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+            window.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+            window.setBackgroundDrawable(ColorDrawable(0xFFF5F7FA.toInt()))
+        }
     }
 
     private fun openSettings() {

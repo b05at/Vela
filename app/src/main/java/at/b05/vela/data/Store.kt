@@ -88,6 +88,7 @@ class Store(private val context: Context) {
     fun seedIfFirstRun(ctx: Context) {
         if (sp.getBoolean("seeded", false)) return
         sp.edit().putBoolean("seeded", true).apply()
+        if (at.b05.vela.BuildConfig.IS_TV) updateLook { it.copy(columns = 4, iconScale = 1.1f) }
         if (items.isNotEmpty()) return
         val apps = runCatching { Apps.defaultApps(ctx) }.getOrDefault(emptyList())
         saveItems(apps.map { HomeItem(type = ItemType.APP, label = it.label, packageName = it.packageName, className = it.className) })

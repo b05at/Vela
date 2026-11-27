@@ -64,6 +64,10 @@ data class Look(
     val bgColor: Long = 0xFFE3F2FD,
     val bgImage: String = "",
     val bgDim: Float = 0.15f,
+    /** "color", "image" oder "system" (Hintergrundbild des Systems) */
+    val bgMode: String = "color",
+    /** "light", "color" (Farbton passend zum Symbol) oder "glass" */
+    val tileStyle: String = "color",
     val pin: String = "",
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
@@ -76,6 +80,8 @@ data class Look(
         put("bgColor", bgColor)
         put("bgImage", bgImage)
         put("bgDim", bgDim.toDouble())
+        put("bgMode", bgMode)
+        put("tileStyle", tileStyle)
         put("pin", pin)
     }
 
@@ -90,6 +96,8 @@ data class Look(
             bgColor = o.optLong("bgColor", 0xFFE3F2FD),
             bgImage = o.optString("bgImage"),
             bgDim = o.optDouble("bgDim", 0.15).toFloat(),
+            bgMode = o.optString("bgMode").ifBlank { if (o.optString("bgImage").isNotBlank()) "image" else "color" },
+            tileStyle = o.optString("tileStyle").ifBlank { "color" },
             pin = o.optString("pin"),
         )
     }

@@ -46,7 +46,10 @@ class Updater(private val context: Context) {
         var asset: JSONObject? = null
         for (i in 0 until assets.length()) {
             val a = assets.getJSONObject(i)
-            if (a.optString("name").endsWith(".apk", ignoreCase = true)) { asset = a; break }
+            val n = a.optString("name")
+            // Handy-APK: Vela-x.apk, TV-APK: Vela-TV-x.apk
+            val isTvAsset = n.contains("-TV-", ignoreCase = true)
+            if (n.endsWith(".apk", ignoreCase = true) && isTvAsset == BuildConfig.IS_TV) { asset = a; break }
         }
         asset ?: return null
         if (!isNewer(tag, BuildConfig.VERSION_NAME)) return null

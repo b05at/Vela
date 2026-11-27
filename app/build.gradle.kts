@@ -21,6 +21,20 @@ android {
         buildConfigField("String", "UPDATE_REPO", "\"b05at/Vela\"")
     }
 
+    // Zwei Varianten: Handy/Tablet und Android TV (eigene App-ID, beide parallel installierbar)
+    flavorDimensions += "device"
+    productFlavors {
+        create("phone") {
+            dimension = "device"
+            buildConfigField("Boolean", "IS_TV", "false")
+        }
+        create("tv") {
+            dimension = "device"
+            applicationIdSuffix = ".tv"
+            buildConfigField("Boolean", "IS_TV", "true")
+        }
+    }
+
     signingConfigs {
         create("release") {
             // Eigener Schlüssel über GitHub-Secrets möglich, sonst der feste Repo-Schlüssel.
@@ -74,4 +88,5 @@ dependencies {
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("androidx.palette:palette-ktx:1.0.0")
 }
