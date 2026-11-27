@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.provider.Browser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
@@ -55,9 +56,14 @@ object Links {
     }
 
     /** Öffnet den Link – bevorzugt in der gewählten App, sonst wie Android es entscheidet. */
-    fun open(ctx: Context, uri: String, target: String): Boolean {
+    /**
+     * @param tabId gleiche ID = gleicher Browser-Tab: Chrome, Edge, Samsung Internet u. a. laden die Seite
+     * dann im bereits geöffneten Tab neu, statt bei jedem Tippen einen neuen Tab anzulegen.
+     */
+    fun open(ctx: Context, uri: String, target: String, tabId: String? = null): Boolean {
         val pkg = if (target == BROWSER) defaultBrowser(ctx).orEmpty() else target
         val base = runCatching { intentFor(uri) }.getOrNull() ?: return false
+        if (tabId != null) base.putExtra(Browser.EXTRA_APPLICATION_ID, tabId)
         if (pkg.isNotBlank()) {
             try {
                 ctx.startActivity(Intent(base).setPackage(pkg))

@@ -174,7 +174,7 @@ object Apps {
     fun launch(ctx: Context, item: HomeItem): Boolean = try {
         when (item.type) {
             ItemType.APP -> launchApp(ctx, item.packageName, item.className)
-            ItemType.LINK -> Links.open(ctx, item.uri, item.packageName)
+            ItemType.LINK -> Links.open(ctx, item.uri, item.packageName, tabId = "${ctx.packageName}.${item.id}")
         }
     } catch (_: Exception) {
         false
