@@ -65,6 +65,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import at.b05.vela.BuildConfig
+import at.b05.vela.HomeOverrideService
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.ui.text.font.FontFamily
+import kotlinx.coroutines.delay
 import at.b05.vela.data.Apps
 import at.b05.vela.data.HomeItem
 import at.b05.vela.data.Images
@@ -254,6 +258,9 @@ private fun MainSettings(
                     )
                 }
             }
+
+            // ---- Home-Taste (nur TV) ----
+            if (BuildConfig.IS_TV) HomeButtonSection()
 
             // ---- Darstellung ----
             Section("Darstellung") {
@@ -451,5 +458,59 @@ private fun ItemRow(
         IconButton(onClick = onDown, enabled = canDown) { Icon(Icons.Filled.KeyboardArrowDown, "Nach unten") }
         IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, "Bearbeiten") }
         IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, "Entfernen") }
+    }
+}
+
+/** Vela TV: Home-Taste über die Bedienungshilfe übernehmen (wie Projectivy). */
+@Composable
+private fun HomeButtonSection() {
+    val ctx = LocalContext.current
+    var serviceOn by remember { mutableStateOf(HomeOverrideService.isServiceEnabled(ctx)) }
+    var overrideOn by remember { mutableStateOf(HomeOverrideService.isOverrideOn(ctx)) }
+    var showAdb by remember { mutableStateOf(false) }
+    // Status regelmäßig prüfen (nach Rückkehr aus den Android-Einstellungen)
+    LaunchedEffect(Unit) {
+        while (true) {
+            serviceOn = HomeOverrideService.isServiceEnabled(ctx)
+            delay(1500)
+        }
+    }
+    Section("Home-Taste") {
+        Text(
+            if (serviceOn) "✓ Bedienungshilfe ist aktiv." else "Damit die Home-Taste der Fernbedienung Vela öffnet, " +
+                "muss die Bedienungshilfe „Vela TV – Home-Taste“ eingeschaltet werden.",
+            color = if (serviceOn) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface,
+            fontWeight = if (serviceOn) FontWeight.SemiBold else FontWeight.Normal,
+        )
+        if (serviceOn) {
+            SwitchRow("Home-Taste öffnet Vela", overrideOn) { v ->
+                overrideOn = v
+                HomeOverrideService.setOverrideOn(ctx, v)
+            }
+        }
+        OutlinedButton(onClick = {
+            val ok = runCatching {
+                ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }.isSuccess
+            if (!ok) Toast.makeText(ctx, "Bedienungshilfen nicht gefunden – bitte ADB verwenden", Toast.LENGTH_LONG).show()
+        }) { Text(if (serviceOn) "Bedienungshilfen öffnen" else "Bedienungshilfe einschalten …") }
+        Text(
+            "Android warnt beim Einschalten, dass der Dienst Bildschirminhalte lesen kann. Vela nutzt ihn nur, " +
+                "um zu erkennen, wann der Google-TV-Startbildschirm erscheint.",
+            fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TextButton(onClick = { showAdb = !showAdb }) {
+            Text(if (showAdb) "ADB-Befehle ausblenden" else "Lässt sich nicht einschalten? ADB-Befehle anzeigen")
+        }
+        if (showAdb) {
+            SelectionContainer {
+                Text(
+                    HomeOverrideService.adbCommands(ctx),
+                    fontFamily = FontFamily.Monospace, fontSize = 13.sp,
+                    modifier = Modifier.fillMaxWidth().background(Color(0xFF263238), RoundedCornerShape(8.dp)).padding(12.dp),
+                    color = Color.White,
+                )
+            }
+        }
     }
 }

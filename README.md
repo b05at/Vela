@@ -24,7 +24,13 @@ Eigene APK `Vela-TV-x.apk` (App-ID `at.b05.vela.tv`), parallel zur Handy-Version
 - Bedienung mit der Fernbedienung (D-Pad), fokussierte Kachel wird vergrößert und umrandet
 - Apps mit TV-Banner werden im Banner-Format gezeigt
 - Einstellungen: nach oben zur Uhr gehen und **OK 3 Sekunden halten** – oder „Vela TV Einstellungen“ in der App-Liste
-- Hinweis: Google TV / Chromecast erlaubt keinen eigenen Standard-Startbildschirm. Auf vielen anderen Android-TV-Boxen und Fire TV (über Umwege) geht es.
+- **Home-Taste übernehmen** (wie Projectivy): In den Einstellungen unter *Home-Taste* die Bedienungshilfe „Vela TV – Home-Taste“ einschalten. Sobald der Google-TV-Startbildschirm erscheint (Home-Taste, Zurück aus einer App, Einschalten), holt Vela sich nach vorne. Google TV bleibt installiert; abschalten jederzeit über den Schalter oder die Bedienungshilfen.
+- Lässt sich die Bedienungshilfe nicht einschalten (gesperrte Einstellungen bei installierten APKs), per ADB:
+  ```
+  adb shell appops set at.b05.vela.tv ACCESS_RESTRICTED_SETTINGS allow
+  adb shell settings put secure enabled_accessibility_services at.b05.vela.tv/at.b05.vela.HomeOverrideService
+  adb shell settings put secure accessibility_enabled 1
+  ```
 
 ## Installation
 

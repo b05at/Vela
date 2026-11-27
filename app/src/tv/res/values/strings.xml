@@ -2,4 +2,6 @@
 <resources>
     <string name="app_name">Vela TV</string>
     <string name="settings_label">Vela TV Einstellungen</string>
+    <string name="override_label">Vela TV – Home-Taste</string>
+    <string name="override_desc">Öffnet beim Drücken der Home-Taste Vela TV statt des Google-TV-Startbildschirms. Vela liest dafür nur, welche App gerade im Vordergrund ist – keine Inhalte und keine Eingaben.</string>
 </resources>
