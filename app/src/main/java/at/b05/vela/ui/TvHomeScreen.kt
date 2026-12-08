@@ -2,6 +2,8 @@ package at.b05.vela.ui
 
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
@@ -174,17 +176,17 @@ fun TvHomeScreen(
         Column(Modifier.fillMaxSize()) {
             StatusBar(look, onOpenSettings)
 
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.weight(0.8f))
             // Großer Name der gewählten App
             AnimatedContent(
                 targetState = if (movingId != null) "Verschieben" else focused?.label.orEmpty(),
                 transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) },
                 label = "title",
-                modifier = Modifier.padding(start = 64.dp, bottom = 14.dp),
+                modifier = Modifier.padding(start = 52.dp, bottom = 6.dp),
             ) { title ->
                 Text(
                     title,
-                    style = TextStyle(fontSize = 46.sp, fontWeight = FontWeight.Light, color = Color.White, letterSpacing = (-0.5).sp),
+                    style = TextStyle(fontSize = 34.sp, fontWeight = FontWeight.Light, color = Color.White, letterSpacing = (-0.3).sp),
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -192,14 +194,14 @@ fun TvHomeScreen(
             if (items.isEmpty()) {
                 Text(
                     "Noch keine Apps – oben rechts das Vela-Symbol wählen oder mit „Vela Setup“ am Handy einrichten.",
-                    color = White60, fontSize = 22.sp, modifier = Modifier.padding(start = 64.dp, bottom = 120.dp),
+                    color = White60, fontSize = 20.sp, modifier = Modifier.padding(start = 52.dp, bottom = 120.dp),
                 )
             } else {
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.fillMaxWidth().fillMaxHeight(0.58f),
-                    contentPadding = PaddingValues(start = 44.dp, end = 44.dp, bottom = 40.dp),
-                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                    modifier = Modifier.fillMaxWidth().weight(2.2f),
+                    contentPadding = PaddingValues(start = 36.dp, end = 36.dp, top = 6.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     itemsIndexed(rows, key = { i, _ -> "row$i" }) { _, row ->
                         val active = row.any { it.id == focusedId }
@@ -208,11 +210,11 @@ fun TvHomeScreen(
                         Row(
                             Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(30.dp))
+                                .clip(RoundedCornerShape(24.dp))
                                 .background(bg)
-                                .border(BorderStroke(1.dp, border), RoundedCornerShape(30.dp))
-                                .padding(horizontal = 18.dp, vertical = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(28.dp),
+                                .border(BorderStroke(1.dp, border), RoundedCornerShape(24.dp))
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(20.dp),
                         ) {
                             row.forEach { item ->
                                 key(item.id) {
@@ -306,39 +308,55 @@ private fun StatusBar(look: Look, onOpenVela: () -> Unit) {
     var showInputs by remember { mutableStateOf(false) }
     var showSleep by remember { mutableStateOf(false) }
     val sleepAt = remember(now / 1000) { HomeOverrideService.sleepAt(ctx) }
-    val sleepMin = if (sleepAt > now) ((sleepAt - now + 59_999) / 60_000).toInt() else 0
+    val sleepLeft = (sleepAt - now).coerceAtLeast(0)
+    val sleepTotal = HomeOverrideService.sleepTotal(ctx) * 60_000L
     val hour = Calendar.getInstance().apply { timeInMillis = now }.get(Calendar.HOUR_OF_DAY)
 
     Row(
-        Modifier.fillMaxWidth().padding(start = 64.dp, end = 56.dp, top = 30.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        Modifier.fillMaxWidth().padding(start = 52.dp, end = 40.dp, top = 22.dp),
+        verticalAlignment = Alignment.Top,
     ) {
         Column(Modifier.weight(1f)) {
             Text(
                 TvSystem.greeting(hour),
-                style = TextStyle(fontSize = 14.sp, color = White60, letterSpacing = 2.5.sp, fontWeight = FontWeight.Medium),
+                style = TextStyle(fontSize = 12.sp, color = White60, letterSpacing = 2.4.sp, fontWeight = FontWeight.Medium),
+                maxLines = 1,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (look.showClock) {
                     Text(
                         SimpleDateFormat("HH:mm", Locale.GERMAN).format(Date(now)),
-                        style = TextStyle(fontSize = 60.sp, fontWeight = FontWeight.Light, color = Color.White, letterSpacing = (-1).sp),
+                        style = TextStyle(fontSize = 46.sp, fontWeight = FontWeight.Light, color = Color.White, letterSpacing = (-0.5).sp),
+                        maxLines = 1, softWrap = false,
                     )
                 }
                 if (look.showClock && look.showDate) {
-                    Spacer(Modifier.width(22.dp))
-                    Box(Modifier.width(1.dp).height(34.dp).background(Color.White.copy(alpha = 0.25f)))
-                    Spacer(Modifier.width(22.dp))
+                    Spacer(Modifier.width(16.dp))
+                    Box(Modifier.width(1.dp).height(26.dp).background(Color.White.copy(alpha = 0.25f)))
+                    Spacer(Modifier.width(16.dp))
                 }
                 if (look.showDate) {
                     Text(
                         SimpleDateFormat("EEEE  d. MMMM", Locale.GERMAN).format(Date(now)).uppercase(Locale.GERMAN),
-                        style = TextStyle(fontSize = 17.sp, color = White60, letterSpacing = 2.sp, fontWeight = FontWeight.Medium),
+                        style = TextStyle(fontSize = 13.sp, color = White60, letterSpacing = 1.8.sp, fontWeight = FontWeight.Medium),
+                        maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        // Rechts: runde Symbol-Schaltflächen, die beim Auswählen ihren Namen zeigen (wie tvOS)
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(top = 10.dp),
+        ) {
+            if (sleepLeft > 0) SleepRing(sleepLeft, sleepTotal)
+            AutoUpdate.pendingConfirm?.let { confirm ->
+                Pill(Icons.Filled.SystemUpdate, "Update installieren") {
+                    runCatching { ctx.startActivity(confirm) }
+                    AutoUpdate.pendingConfirm = null
+                }
+            }
             if (inputs.isNotEmpty()) {
                 Pill(Icons.Filled.Input, "Eingänge") {
                     if (inputs.size == 1) TvSystem.openInput(ctx, inputs.first()) else showInputs = true
@@ -356,20 +374,14 @@ private fun StatusBar(look: Look, onOpenVela: () -> Unit) {
                     NetState.OFFLINE -> "Offline"
                 },
             ) { TvSystem.openNetworkSettings(ctx) }
-            AutoUpdate.pendingConfirm?.let { confirm ->
-                Pill(Icons.Filled.SystemUpdate, "Update installieren") {
-                    runCatching { ctx.startActivity(confirm) }
-                    AutoUpdate.pendingConfirm = null
-                }
-            }
-            Pill(Icons.Filled.Bedtime, if (sleepMin > 0) "Aus in $sleepMin min" else "Schlaf-Timer") { showSleep = true }
+            Pill(Icons.Filled.Bedtime, "Schlaf-Timer") { showSleep = true }
             Pill(Icons.Filled.Settings, "Einstellungen") { TvSystem.openSystemSettings(ctx) }
-            Pill(Icons.Filled.Dashboard, null, onClick = onOpenVela)
+            Pill(Icons.Filled.Dashboard, "Vela", onClick = onOpenVela)
         }
     }
 
     if (showSleep) {
-        SleepDialog(active = sleepMin > 0, onDismiss = { showSleep = false }) { minutes ->
+        SleepDialog(active = sleepLeft > 0, onDismiss = { showSleep = false }) { minutes ->
             showSleep = false
             val ok = HomeOverrideService.setSleepTimer(ctx, minutes)
             val msg = when {
@@ -390,30 +402,58 @@ private fun StatusBar(look: Look, onOpenVela: () -> Unit) {
     }
 }
 
-/** Runde Schaltfläche der Statusleiste; gewählt wird sie hell wie bei tvOS. */
+/** Kleiner Ring mit Restzeit des Schlaf-Timers – schließt sich, je näher das Ausschalten kommt. */
 @Composable
-private fun Pill(icon: ImageVector, label: String?, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun SleepRing(leftMs: Long, totalMs: Long) {
+    val fraction = if (totalMs > 0) (leftMs.toFloat() / totalMs).coerceIn(0f, 1f) else 1f
+    val anim by animateFloatAsState(fraction, tween(600), label = "sleepRing")
+    val minutes = ((leftMs + 59_999) / 60_000).toInt()
+    Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator(
+            progress = { anim },
+            modifier = Modifier.fillMaxSize(),
+            color = Color.White,
+            strokeWidth = 3.dp,
+            trackColor = Color.White.copy(alpha = 0.15f),
+        )
+        Text(
+            if (minutes >= 100) "${minutes / 60}h" else "$minutes",
+            color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+        )
+    }
+}
+
+/** Runde Schaltfläche der Statusleiste: nur Symbol, beim Auswählen hell mit Namen (wie tvOS). */
+@Composable
+private fun Pill(
+    icon: ImageVector,
+    label: String?,
+    modifier: Modifier = Modifier,
+    alwaysLabel: Boolean = false,
+    onClick: () -> Unit,
+) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val scale by animateFloatAsState(if (focused) 1.08f else 1f, tween(160), label = "pill")
+    val scale by animateFloatAsState(if (focused) 1.06f else 1f, tween(160), label = "pill")
     val bg by animateColorAsState(if (focused) Color.White else Color.White.copy(alpha = 0.10f), tween(160), label = "pillBg")
     val fg = if (focused) Color(0xFF111111) else Color.White
+    val showLabel = label != null && (focused || alwaysLabel)
     Surface(
         onClick = onClick,
-        modifier = modifier.scale(scale),
+        modifier = modifier.scale(scale).height(44.dp),
         shape = RoundedCornerShape(50),
         color = bg,
         border = BorderStroke(1.dp, Color.White.copy(alpha = if (focused) 0f else 0.14f)),
         interactionSource = interaction,
     ) {
         Row(
-            Modifier.padding(horizontal = if (label == null) 14.dp else 18.dp, vertical = 11.dp),
+            Modifier.animateContentSize().padding(horizontal = if (showLabel) 16.dp else 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(icon, contentDescription = label ?: "Vela anpassen", tint = fg, modifier = Modifier.size(22.dp))
-            if (label != null) {
-                Spacer(Modifier.width(10.dp))
-                Text(label, color = fg, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Icon(icon, contentDescription = label, tint = fg, modifier = Modifier.size(22.dp))
+            if (showLabel) {
+                Spacer(Modifier.width(8.dp))
+                Text(label.orEmpty(), color = fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
             }
         }
     }
@@ -438,10 +478,11 @@ private fun SleepDialog(active: Boolean, onDismiss: () -> Unit, onPick: (Int) ->
                     Pill(
                         Icons.Filled.Bedtime, label,
                         modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
+                        alwaysLabel = true,
                     ) { onPick(m) }
                 }
             }
-            if (active) Pill(Icons.Filled.Close, "Timer ausschalten") { onPick(0) }
+            if (active) Pill(Icons.Filled.Close, "Timer ausschalten", alwaysLabel = true) { onPick(0) }
         }
         LaunchedEffect(Unit) {
             delay(100)
@@ -466,6 +507,7 @@ private fun InputsDialog(inputs: List<TvInput>, onDismiss: () -> Unit, onPick: (
                 Pill(
                     Icons.Filled.Input, input.label,
                     modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
+                    alwaysLabel = true,
                 ) { onPick(input) }
             }
         }

@@ -2,6 +2,7 @@ package at.b05.vela.data
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.media.tv.TvContract
 import android.media.tv.TvInputInfo
 import android.media.tv.TvInputManager
@@ -19,9 +20,15 @@ object TvSystem {
 
     fun inputs(ctx: Context): List<TvInput> = runCatching {
         val tim = ctx.getSystemService(Context.TV_INPUT_SERVICE) as? TvInputManager ?: return emptyList()
-        tim.tvInputList
-            .filter { it.type != TvInputInfo.TYPE_OTHER || it.isPassthroughInput }
-            .map { TvInput(it.id, it.loadLabel(ctx).toString(), it.isPassthroughInput) }
+        // Nur echte Anschlüsse des Fernsehers (HDMI, AV, eingebauter Tuner vom Hersteller).
+        // Streaming-Apps wie Pluto TV oder Joyn melden sich auch als „Eingang“ – die gehören nicht hierher.
+        val hw = tim.tvInputList.filter { info ->
+            val system = ((info.serviceInfo?.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM) != 0
+            system && (info.isPassthroughInput || info.type == TvInputInfo.TYPE_TUNER)
+        }
+        // Dongles (Chromecast & Co.) haben keine HDMI-Eingänge → gar keine Schaltfläche
+        if (hw.none { it.isPassthroughInput }) return emptyList()
+        hw.map { TvInput(it.id, it.loadLabel(ctx).toString(), it.isPassthroughInput) }
     }.getOrDefault(emptyList())
 
     fun openInput(ctx: Context, input: TvInput): Boolean = runCatching {

@@ -110,6 +110,9 @@ class HomeOverrideService : AccessibilityService() {
 
         private const val KEY_SLEEP = "sleep_at"
 
+        /** Gesamtdauer des laufenden Timers in Minuten (für den Fortschrittsring). */
+        fun sleepTotal(ctx: Context): Int = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt("sleep_total", 0)
+
         fun sleepAt(ctx: Context): Long = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_SLEEP, 0L)
 
         private fun setSleepAt(ctx: Context, at: Long) {
@@ -124,6 +127,7 @@ class HomeOverrideService : AccessibilityService() {
         fun setSleepTimer(ctx: Context, minutes: Int): Boolean {
             ensureEnabled(ctx)
             setSleepAt(ctx, if (minutes > 0) System.currentTimeMillis() + minutes * 60_000L else 0L)
+            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt("sleep_total", minutes).apply()
             val svc = instance ?: return minutes <= 0
             svc.handler.post { svc.scheduleSleep() }
             return true
