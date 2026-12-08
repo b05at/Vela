@@ -26,6 +26,13 @@ class HomeActivity : ComponentActivity() {
     private val refresh = mutableIntStateOf(0)
     /** Zählt Drücke auf die Home-Taste – Vela TV springt dann an den Anfang der App-Liste. */
     private val homePressed = mutableIntStateOf(0)
+    /** true, wenn Vela seit dem letzten Anzeigen nicht verlassen wurde (zwischen onResume und onStop). */
+    private var visible = false
+
+    override fun onStop() {
+        visible = false
+        super.onStop()
+    }
     private var lastLaunch = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -73,11 +80,14 @@ class HomeActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        homePressed.intValue++ // Home-Taste (direkt oder über den Home-Tasten-Dienst)
+        // Nur wenn Vela schon zu sehen war: erneutes Drücken von Home springt an den Anfang.
+        // Beim Zurückkommen aus einer App bleibt die zuletzt gewählte App ausgewählt.
+        if (visible) homePressed.intValue++
     }
 
     override fun onResume() {
         super.onResume()
+        visible = true
         Apps.clearIconCache()
         refresh.intValue++
         if (BuildConfig.IS_TV) HomeOverrideService.ensureEnabled(this)
