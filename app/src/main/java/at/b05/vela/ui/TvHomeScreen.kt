@@ -93,6 +93,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.draw.drawWithContent
 import at.b05.vela.HomeOverrideService
 import at.b05.vela.update.AutoUpdate
 import at.b05.vela.data.Apps
@@ -176,20 +183,7 @@ fun TvHomeScreen(
         Column(Modifier.fillMaxSize()) {
             StatusBar(look, onOpenSettings)
 
-            Spacer(Modifier.weight(0.8f))
-            // Großer Name der gewählten App
-            AnimatedContent(
-                targetState = if (movingId != null) "Verschieben" else focused?.label.orEmpty(),
-                transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) },
-                label = "title",
-                modifier = Modifier.padding(start = 52.dp, bottom = 6.dp),
-            ) { title ->
-                Text(
-                    title,
-                    style = TextStyle(fontSize = 34.sp, fontWeight = FontWeight.Light, color = Color.White, letterSpacing = (-0.3).sp),
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-            }
+            Spacer(Modifier.weight(0.9f))
 
             if (items.isEmpty()) {
                 Text(
@@ -203,10 +197,21 @@ fun TvHomeScreen(
                     contentPadding = PaddingValues(start = 36.dp, end = 36.dp, top = 6.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    itemsIndexed(rows, key = { i, _ -> "row$i" }) { _, row ->
+                    itemsIndexed(rows, key = { i, _ -> "row$i" }) { rowIndex, row ->
+                        // Dock: nur die erste Reihe liegt in einer Glasfläche; ist sie aktiv, leuchtet sie etwas heller
+                        val dock = rowIndex == 0
                         val active = row.any { it.id == focusedId }
-                        val bg by animateColorAsState(if (active) Color.White.copy(alpha = 0.07f) else Color.Transparent, tween(250), label = "row")
-                        val border by animateColorAsState(if (active) Color.White.copy(alpha = 0.10f) else Color.Transparent, tween(250), label = "rowBorder")
+                        val bg by animateColorAsState(
+                            when {
+                                !dock -> Color.Transparent
+                                active -> Color.White.copy(alpha = 0.10f)
+                                else -> Color.White.copy(alpha = 0.06f)
+                            }, tween(250), label = "row",
+                        )
+                        val border by animateColorAsState(
+                            if (dock) Color.White.copy(alpha = if (active) 0.16f else 0.09f) else Color.Transparent,
+                            tween(250), label = "rowBorder",
+                        )
                         Row(
                             Modifier
                                 .fillMaxWidth()
@@ -462,7 +467,7 @@ private fun Pill(
 /** Schlaf-Timer: 30 / 60 / 90 Minuten / 2 Stunden. */
 @Composable
 private fun SleepDialog(active: Boolean, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val first = remember { FocusRequester() }
         Column(
             Modifier
@@ -472,7 +477,7 @@ private fun SleepDialog(active: Boolean, onDismiss: () -> Unit, onPick: (Int) ->
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text("Schlaf-Timer", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
-            Text("Der Fernseher schaltet sich danach automatisch aus.", color = White60, fontSize = 16.sp)
+            Text("Der Fernseher schaltet sich danach automatisch aus.", color = White60, fontSize = 16.sp, softWrap = false)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 listOf(30 to "30 min", 60 to "60 min", 90 to "90 min", 120 to "2 Std.").forEachIndexed { i, (m, label) ->
                     Pill(
@@ -542,8 +547,20 @@ private fun TvTile(
     val scope = rememberCoroutineScope()
     val interaction = remember { MutableInteractionSource() }
     val isFocused by interaction.collectIsFocusedAsState()
-    val scale by animateFloatAsState(if (isFocused || moving) 1.10f else 1f, tween(200), label = "lift")
-    val elevation by animateDpAsState(if (isFocused) 26.dp else 2.dp, tween(200), label = "shadow")
+    val scale by animateFloatAsState(
+        if (isFocused || moving) 1.12f else 1f,
+        spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow),
+        label = "lift",
+    )
+    val elevation by animateDpAsState(if (isFocused) 30.dp else 2.dp, tween(260), label = "shadow")
+    val lift by animateDpAsState(if (isFocused) (-4).dp else 0.dp, spring(dampingRatio = 0.6f), label = "liftY")
+    val shine = remember { Animatable(-1f) }
+    LaunchedEffect(isFocused) {
+        if (isFocused) {
+            shine.snapTo(-0.6f)
+            shine.animateTo(1.6f, tween(900, easing = FastOutSlowInEasing))
+        }
+    }
     val accent = rememberAccent(item) ?: Color(0xFF4A5568)
 
     // Wackeln beim Verschieben (wie das Neuordnen auf Apple TV)
@@ -600,6 +617,7 @@ private fun TvTile(
                     }
                     true
                 }
+                .offset(y = lift)
                 .scale(scale)
                 .rotate(if (moving) angle else 0f)
                 .shadow(elevation, RoundedCornerShape(18.dp), clip = false)
@@ -626,12 +644,25 @@ private fun TvTile(
                     ItemIcon(item, 60.dp * look.iconScale)
                 }
             }
-            // Glanzlicht oben links, nur auf der gewählten Kachel
+            // Glanzlicht: weicher Schimmer oben links + ein Lichtstreifen, der beim Auswählen einmal darüberläuft
             if (isFocused) {
                 Box(
                     Modifier.fillMaxSize().background(
-                        Brush.linearGradient(0f to Color.White.copy(alpha = 0.20f), 0.5f to Color.Transparent)
+                        Brush.linearGradient(0f to Color.White.copy(alpha = 0.16f), 0.5f to Color.Transparent)
                     )
+                )
+                Box(
+                    Modifier.fillMaxSize().drawWithContent {
+                        drawContent()
+                        val x = size.width * shine.value
+                        drawRect(
+                            Brush.linearGradient(
+                                colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.28f), Color.Transparent),
+                                start = Offset(x - size.width * 0.35f, 0f),
+                                end = Offset(x + size.width * 0.05f, size.height),
+                            )
+                        )
+                    }
                 )
             }
         }
