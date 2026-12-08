@@ -24,6 +24,8 @@ import at.b05.vela.ui.isDarkBackground
 class HomeActivity : ComponentActivity() {
 
     private val refresh = mutableIntStateOf(0)
+    /** Zählt Drücke auf die Home-Taste – Vela TV springt dann an den Anfang der App-Liste. */
+    private val homePressed = mutableIntStateOf(0)
     private var lastLaunch = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -52,6 +54,7 @@ class HomeActivity : ComponentActivity() {
                     TvHomeScreen(
                         store = store,
                         refreshKey = refresh.intValue,
+                        homeKey = homePressed.intValue,
                         onOpenSettings = { openSettings() },
                         onLaunch = { launch(it) },
                     )
@@ -66,6 +69,11 @@ class HomeActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        homePressed.intValue++ // Home-Taste (direkt oder über den Home-Tasten-Dienst)
     }
 
     override fun onResume() {

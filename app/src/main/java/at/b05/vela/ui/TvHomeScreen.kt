@@ -134,6 +134,7 @@ private val White60 = Color.White.copy(alpha = 0.6f)
 fun TvHomeScreen(
     store: Store,
     refreshKey: Int,
+    homeKey: Int = 0,
     onOpenSettings: () -> Unit,
     onLaunch: (HomeItem) -> Unit,
 ) {
@@ -157,6 +158,15 @@ fun TvHomeScreen(
             val id = focusedId?.takeIf { f -> items.any { it.id == f } } ?: items.first().id
             runCatching { requester(id).requestFocus() }
         }
+    }
+    // Home-Taste: ganz nach oben zur ersten App (wie bei Apple TV)
+    LaunchedEffect(homeKey) {
+        if (homeKey == 0 || items.isEmpty()) return@LaunchedEffect
+        movingId = null
+        delay(220) // nach dem Fokus-Wiederherstellen von onResume
+        runCatching { listState.animateScrollToItem(0) }
+        focusedId = items.first().id
+        runCatching { requester(items.first().id).requestFocus() }
     }
     // Beim Verschieben folgt der Fokus der Kachel (auch über Reihen hinweg)
     LaunchedEffect(store.items, movingId) {
