@@ -26,6 +26,43 @@ class HomeOverrideService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         systemLaunchers = findSystemLaunchers(this)
+        instance = this
+        scheduleSleep()
+    }
+
+    override fun onDestroy() {
+        if (instance === this) instance = null
+        handler.removeCallbacksAndMessages(null)
+        super.onDestroy()
+    }
+
+    // ---------- Schlaf-Timer ----------
+
+    private val sleepRunnable = Runnable { goToSleep() }
+    private val warnRunnable = Runnable {
+        android.widget.Toast.makeText(this, "Vela: Der Fernseher schaltet sich in 1 Minute aus", android.widget.Toast.LENGTH_LONG).show()
+    }
+
+    /** Plant den Schlaf-Timer neu (nach Änderung oder nach Neustart des Dienstes). */
+    fun scheduleSleep() {
+        handler.removeCallbacks(sleepRunnable)
+        handler.removeCallbacks(warnRunnable)
+        val at = sleepAt(this)
+        if (at <= 0) return
+        val delay = at - System.currentTimeMillis()
+        if (delay <= 0) {
+            // abgelaufen, während der Fernseher aus war – nicht nachträglich ausschalten
+            setSleepAt(this, 0)
+            return
+        }
+        handler.postDelayed(sleepRunnable, delay)
+        if (delay > 70_000) handler.postDelayed(warnRunnable, delay - 60_000)
+    }
+
+    /** Bildschirm aus = Standby; über HDMI-CEC schaltet sich meist auch der Fernseher aus. */
+    private fun goToSleep() {
+        setSleepAt(this, 0)
+        performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -67,6 +104,30 @@ class HomeOverrideService : AccessibilityService() {
             "com.amazon.tv.launcher",                 // Fire TV
             "com.tcl.home", "com.mitv.tvhome", "com.android.tv.launcher",
         )
+
+        @Volatile
+        var instance: HomeOverrideService? = null
+
+        private const val KEY_SLEEP = "sleep_at"
+
+        fun sleepAt(ctx: Context): Long = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_SLEEP, 0L)
+
+        private fun setSleepAt(ctx: Context, at: Long) {
+            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_SLEEP, at).apply()
+        }
+
+        /**
+         * Schlaf-Timer setzen (0 = aus). Braucht den laufenden Home-Tasten-Dienst,
+         * weil nur eine Bedienungshilfe den Fernseher ohne Systemrechte in Standby schicken darf.
+         * @return false, wenn der Dienst nicht läuft
+         */
+        fun setSleepTimer(ctx: Context, minutes: Int): Boolean {
+            ensureEnabled(ctx)
+            setSleepAt(ctx, if (minutes > 0) System.currentTimeMillis() + minutes * 60_000L else 0L)
+            val svc = instance ?: return minutes <= 0
+            svc.handler.post { svc.scheduleSleep() }
+            return true
+        }
 
         private const val PREFS = "vela_tv"
         private const val KEY_ON = "home_override"

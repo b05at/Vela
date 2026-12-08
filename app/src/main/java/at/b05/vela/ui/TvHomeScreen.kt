@@ -39,7 +39,9 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Cable
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Input
 import androidx.compose.material.icons.filled.Settings
@@ -88,6 +90,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import at.b05.vela.HomeOverrideService
 import at.b05.vela.data.Apps
 import at.b05.vela.data.HomeItem
 import at.b05.vela.data.IconMode
@@ -299,6 +302,9 @@ private fun StatusBar(look: Look, onOpenVela: () -> Unit) {
     val net by produceState(TvSystem.network(ctx), now / 10_000) { value = TvSystem.network(ctx) }
     val inputs = remember { TvSystem.inputs(ctx) }
     var showInputs by remember { mutableStateOf(false) }
+    var showSleep by remember { mutableStateOf(false) }
+    val sleepAt = remember(now / 1000) { HomeOverrideService.sleepAt(ctx) }
+    val sleepMin = if (sleepAt > now) ((sleepAt - now + 59_999) / 60_000).toInt() else 0
     val hour = Calendar.getInstance().apply { timeInMillis = now }.get(Calendar.HOUR_OF_DAY)
 
     Row(
@@ -348,8 +354,23 @@ private fun StatusBar(look: Look, onOpenVela: () -> Unit) {
                     NetState.OFFLINE -> "Offline"
                 },
             ) { TvSystem.openNetworkSettings(ctx) }
+            Pill(Icons.Filled.Bedtime, if (sleepMin > 0) "Aus in $sleepMin min" else "Schlaf-Timer") { showSleep = true }
             Pill(Icons.Filled.Settings, "Einstellungen") { TvSystem.openSystemSettings(ctx) }
             Pill(Icons.Filled.Dashboard, null, onClick = onOpenVela)
+        }
+    }
+
+    if (showSleep) {
+        SleepDialog(active = sleepMin > 0, onDismiss = { showSleep = false }) { minutes ->
+            showSleep = false
+            val ok = HomeOverrideService.setSleepTimer(ctx, minutes)
+            val msg = when {
+                !ok -> "Schlaf-Timer braucht den Home-Tasten-Dienst (Vela Setup, Schritt 3)"
+                minutes == 0 -> "Schlaf-Timer aus"
+                minutes % 60 == 0 -> "Der Fernseher schaltet sich in ${minutes / 60} Stunde${if (minutes > 60) "n" else ""} aus"
+                else -> "Der Fernseher schaltet sich in $minutes Minuten aus"
+            }
+            Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
         }
     }
 
@@ -378,7 +399,7 @@ private fun Pill(icon: ImageVector, label: String?, modifier: Modifier = Modifie
         interactionSource = interaction,
     ) {
         Row(
-            Modifier.padding(horizontal = if (label == null) 16.dp else 22.dp, vertical = 12.dp),
+            Modifier.padding(horizontal = if (label == null) 14.dp else 18.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(icon, contentDescription = label ?: "Vela anpassen", tint = fg, modifier = Modifier.size(22.dp))
@@ -386,6 +407,37 @@ private fun Pill(icon: ImageVector, label: String?, modifier: Modifier = Modifie
                 Spacer(Modifier.width(10.dp))
                 Text(label, color = fg, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             }
+        }
+    }
+}
+
+/** Schlaf-Timer: 30 / 60 / 90 Minuten / 2 Stunden. */
+@Composable
+private fun SleepDialog(active: Boolean, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
+    Dialog(onDismissRequest = onDismiss) {
+        val first = remember { FocusRequester() }
+        Column(
+            Modifier
+                .clip(RoundedCornerShape(28.dp))
+                .background(Color(0xFF1C1E24))
+                .padding(28.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text("Schlaf-Timer", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
+            Text("Der Fernseher schaltet sich danach automatisch aus.", color = White60, fontSize = 16.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                listOf(30 to "30 min", 60 to "60 min", 90 to "90 min", 120 to "2 Std.").forEachIndexed { i, (m, label) ->
+                    Pill(
+                        Icons.Filled.Bedtime, label,
+                        modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
+                    ) { onPick(m) }
+                }
+            }
+            if (active) Pill(Icons.Filled.Close, "Timer ausschalten") { onPick(0) }
+        }
+        LaunchedEffect(Unit) {
+            delay(100)
+            runCatching { first.requestFocus() }
         }
     }
 }

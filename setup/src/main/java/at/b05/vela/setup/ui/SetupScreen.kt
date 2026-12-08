@@ -47,7 +47,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import at.b05.vela.setup.BuildConfig
 import at.b05.vela.setup.SetupState
+import at.b05.vela.setup.update.UpdateInfo
+import at.b05.vela.setup.update.Updater
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -86,6 +93,15 @@ fun SetupScreen(state: SetupState, onConfigure: () -> Unit, onDebloat: () -> Uni
     val st = state.status
     val busy = state.busy != null
 
+    // Selbst-Update über GitHub-Releases
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val updater = remember { Updater(ctx) }
+    var update by remember { mutableStateOf<UpdateInfo?>(null) }
+    var updProgress by remember { mutableStateOf<Float?>(null) }
+    var updError by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { update = runCatching { updater.check() }.getOrNull() }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -106,6 +122,31 @@ fun SetupScreen(state: SetupState, onConfigure: () -> Unit, onDebloat: () -> Uni
                 if (p != null) LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth())
                 else LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.padding(4.dp))
+            }
+            update?.let { info ->
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer), modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Neue Version von Vela Setup: ${info.version} (installiert: ${BuildConfig.VERSION_NAME})", fontWeight = FontWeight.SemiBold)
+                        updProgress?.let { p -> LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth()) }
+                        updError?.let { Text(it, color = Color(0xFF6D3B00), fontSize = 13.sp) }
+                        Button(onClick = {
+                            if (!updater.canInstall()) {
+                                updater.openInstallPermissionSettings()
+                            } else scope.launch {
+                                try {
+                                    updError = null
+                                    updProgress = 0f
+                                    val f = updater.download(info) { p -> updProgress = p }
+                                    updProgress = null
+                                    updater.install(f)
+                                } catch (e: Exception) {
+                                    updProgress = null
+                                    updError = "Update fehlgeschlagen: ${e.message}"
+                                }
+                            }
+                        }, enabled = updProgress == null) { Text("Aktualisieren") }
+                    }
+                }
             }
             state.message?.let {
                 Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF3E0)), modifier = Modifier.fillMaxWidth()) {
