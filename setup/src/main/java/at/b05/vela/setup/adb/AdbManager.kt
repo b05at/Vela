@@ -111,6 +111,34 @@ class AdbManager private constructor(ctx: Context) : AbsAdbConnectionManager() {
         return result.toString().trim()
     }
 
+    /** Schickt Daten an einen Befehl, der genau [data].size Bytes von stdin liest (z. B. „head -c N > datei“). */
+    fun execWithInput(cmd: String, data: ByteArray, onProgress: (Float) -> Unit): String {
+        val stream = openStream("exec:$cmd")
+        val result = StringBuilder()
+        stream.use { s ->
+            val os = s.openOutputStream()
+            var off = 0
+            while (off < data.size) {
+                val n = minOf(64 * 1024, data.size - off)
+                os.write(data, off, n)
+                off += n
+                onProgress(off.toFloat() / data.size)
+            }
+            os.flush()
+            val input = s.openInputStream()
+            val buf = ByteArray(4096)
+            try {
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    result.append(String(buf, 0, n))
+                }
+            } catch (_: IOException) {
+            }
+        }
+        return result.toString().trim()
+    }
+
     companion object {
         @Volatile
         private var instance: AdbManager? = null

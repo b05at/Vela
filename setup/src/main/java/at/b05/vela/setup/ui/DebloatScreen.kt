@@ -49,6 +49,7 @@ import at.b05.vela.setup.SetupState
 import at.b05.vela.setup.TvOps
 import at.b05.vela.setup.TvPackage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 
 private data class DRow(val pkg: String, val label: String, val note: String, val recommended: Boolean, val disabledNow: Boolean)
@@ -77,7 +78,7 @@ fun DebloatScreen(state: SetupState, onBack: () -> Unit) {
         loading = true
         error = null
         try {
-            entries = withContext(Dispatchers.IO) { Debloat.load(m) }
+            entries = runInterruptible(Dispatchers.IO) { Debloat.load(m) }
             model = m
             entries.forEach { e ->
                 val p = packages.firstOrNull { it.pkg == e.pkg }
@@ -91,9 +92,9 @@ fun DebloatScreen(state: SetupState, onBack: () -> Unit) {
 
     LaunchedEffect(Unit) {
         try {
-            packages = withContext(Dispatchers.IO) { state.ops.packages() }
+            packages = runInterruptible(Dispatchers.IO) { state.ops.packages() }
             packages.forEach { want[it.pkg] = it.disabled }
-            models = withContext(Dispatchers.IO) { Debloat.models() }
+            models = runInterruptible(Dispatchers.IO) { Debloat.models() }
             val st = state.status
             val best = Debloat.bestMatch(models, st?.device.orEmpty(), st?.model.orEmpty(), st?.manufacturer.orEmpty())
             if (best != null) loadModel(best) else { allApps = true; loading = false }
@@ -225,13 +226,13 @@ fun DebloatScreen(state: SetupState, onBack: () -> Unit) {
             confirmButton = {
                 TextButton(onClick = {
                     confirm = false
-                    state.run("Debloat") {
+                    state.run("Debloat", timeoutMs = 600_000) {
                         val log = StringBuilder()
-                        withContext(Dispatchers.IO) {
+                        runInterruptible(Dispatchers.IO) {
                             off.forEach { log.appendLine("${it.pkg}: " + state.ops.setEnabled(it.pkg, false)) }
                             on.forEach { log.appendLine("${it.pkg}: " + state.ops.setEnabled(it.pkg, true)) }
                         }
-                        packages = withContext(Dispatchers.IO) { state.ops.packages() }
+                        packages = runInterruptible(Dispatchers.IO) { state.ops.packages() }
                         want.clear()
                         packages.forEach { want[it.pkg] = it.disabled }
                         "${off.size} deaktiviert, ${on.size} eingeschaltet\n$log"

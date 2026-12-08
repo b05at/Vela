@@ -1,7 +1,15 @@
 package at.b05.vela.setup.ui
 
 import android.graphics.BitmapFactory
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
+import android.net.Uri
 import android.util.Base64
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import java.io.ByteArrayOutputStream
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -62,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import at.b05.vela.setup.SetupState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -92,7 +101,7 @@ fun ConfigScreen(state: SetupState, onBack: () -> Unit) {
 
     LaunchedEffect(Unit) {
         try {
-            val (cfg, appArr) = withContext(Dispatchers.IO) { state.ops.readConfig() to state.ops.readApps() }
+            val (cfg, appArr) = runInterruptible(Dispatchers.IO) { state.ops.readConfig() to state.ops.readApps() }
             items.clear()
             val arr = cfg.optJSONArray("items") ?: JSONArray()
             for (i in 0 until arr.length()) items.add(arr.getJSONObject(i))
@@ -115,6 +124,25 @@ fun ConfigScreen(state: SetupState, onBack: () -> Unit) {
         loading = false
     }
 
+    val ctx = LocalContext.current
+    var uploadProgress by remember { mutableStateOf<Float?>(null) }
+    val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            state.run("Hintergrund hochladen", refresh = false, timeoutMs = 300_000) {
+                val jpeg = runInterruptible(Dispatchers.IO) { scaledJpeg(ctx, uri) }
+                uploadProgress = 0f
+                val res = runInterruptible(Dispatchers.IO) { state.ops.uploadBackground(jpeg) { p -> uploadProgress = p } }
+                uploadProgress = null
+                // lokale Konfiguration nachziehen, damit „Übertragen“ den Hintergrund nicht überschreibt
+                val fresh = runInterruptible(Dispatchers.IO) { state.ops.readConfig() }.optJSONObject("look")
+                look = JSONObject(look.toString())
+                    .put("bgMode", "image")
+                    .put("bgImage", fresh?.optString("bgImage") ?: "image")
+                res
+            }
+        }
+    }
+
     fun iconFor(item: JSONObject): ImageBitmap? = apps.firstOrNull { it.pkg == item.optString("pkg") }?.icon
 
     Scaffold(
@@ -130,7 +158,7 @@ fun ConfigScreen(state: SetupState, onBack: () -> Unit) {
                     onClick = {
                         val cfg = JSONObject().put("items", JSONArray(items.map { it })).put("look", look)
                         state.run("Auf Fernseher übertragen") {
-                            withContext(Dispatchers.IO) { state.ops.writeConfig(cfg); state.ops.openVela() }
+                            runInterruptible(Dispatchers.IO) { state.ops.writeConfig(cfg); state.ops.openVela() }
                             "${items.size} Symbole übertragen"
                         }
                         onBack()
@@ -227,6 +255,42 @@ fun ConfigScreen(state: SetupState, onBack: () -> Unit) {
                 SwitchLine("Datum anzeigen", look.optBoolean("showDate", true)) { lookSet("showDate", it) }
             }
 
+            Section("Statusleiste") {
+                Text("Symbole oben rechts am Fernseher – ein-/ausblenden und verschieben. „Vela“ bleibt immer sichtbar.", fontSize = 13.sp)
+                val barItems = listOf("inputs", "network", "sleep", "settings", "vela")
+                val order = look.optString("barOrder").split(',').map { it.trim() }.filter { it in barItems }.distinct()
+                val all = order + barItems.filter { it !in order }
+                val hidden = look.optString("barHidden").split(',').map { it.trim() }.filter { it.isNotBlank() }
+                all.forEachIndexed { i, key ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            when (key) {
+                                "inputs" -> "Eingänge (nur bei Fernsehern mit HDMI)"
+                                "network" -> "Netzwerk"
+                                "sleep" -> "Schlaf-Timer"
+                                "settings" -> "Einstellungen"
+                                else -> "Vela"
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(onClick = {
+                            val l = all.toMutableList(); val x = l.removeAt(i); l.add(i - 1, x); lookSet("barOrder", l.joinToString(","))
+                        }, enabled = i > 0) { Icon(Icons.Filled.KeyboardArrowUp, "Nach links") }
+                        IconButton(onClick = {
+                            val l = all.toMutableList(); val x = l.removeAt(i); l.add(i + 1, x); lookSet("barOrder", l.joinToString(","))
+                        }, enabled = i < all.lastIndex) { Icon(Icons.Filled.KeyboardArrowDown, "Nach rechts") }
+                        Switch(
+                            checked = key !in hidden,
+                            enabled = key != "vela",
+                            onCheckedChange = { on ->
+                                val h = hidden.filter { it != key }
+                                lookSet("barHidden", (if (on) h else h + key).joinToString(","))
+                            },
+                        )
+                    }
+                }
+            }
+
             Section("Hintergrund") {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     TvBackgrounds.forEach { (c, name) ->
@@ -246,6 +310,40 @@ fun ConfigScreen(state: SetupState, onBack: () -> Unit) {
                     onClick = { lookSet("bgMode", "system") },
                     label = { Text("Systemhintergrund des Fernsehers") },
                 )
+                val hasPhoto = look.optString("bgImage").isNotBlank()
+                if (hasPhoto) {
+                    FilterChip(
+                        selected = look.optString("bgMode") == "image",
+                        onClick = { lookSet("bgMode", "image") },
+                        label = { Text("Eigenes Foto") },
+                    )
+                }
+                uploadProgress?.let { p -> androidx.compose.material3.LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth()) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = { pickPhoto.launch("image/*") },
+                        enabled = state.busy == null,
+                    ) { Text(if (hasPhoto) "Anderes Foto hochladen" else "Foto vom Handy hochladen") }
+                    if (hasPhoto) {
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = {
+                                state.run("Hintergrund löschen", refresh = false) {
+                                    val res = runInterruptible(Dispatchers.IO) { state.ops.clearBackground() }
+                                    look = JSONObject(look.toString()).put("bgImage", "").put("bgMode", "color")
+                                    res
+                                }
+                            },
+                            enabled = state.busy == null,
+                        ) { Text("Foto löschen") }
+                    }
+                }
+                if (look.optString("bgMode") != "color") {
+                    Text("Abdunkeln")
+                    Slider(
+                        value = look.optDouble("bgDim", 0.15).toFloat(), valueRange = 0f..0.6f,
+                        onValueChange = { lookSet("bgDim", it.toDouble()) },
+                    )
+                }
             }
             Spacer(Modifier.padding(8.dp))
         }
@@ -286,4 +384,18 @@ private fun SwitchLine(label: String, checked: Boolean, onChange: (Boolean) -> U
         Text(label, modifier = Modifier.weight(1f))
         Switch(checked = checked, onCheckedChange = onChange)
     }
+}
+
+/** Foto verkleinern (max. 2560 px) und als JPEG für den Fernseher vorbereiten. */
+private fun scaledJpeg(ctx: Context, uri: Uri): ByteArray {
+    val bmp = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ctx.contentResolver, uri), ImageDecoder.OnHeaderDecodedListener { decoder, info, _ ->
+        val w = info.size.width
+        val h = info.size.height
+        val scale = minOf(1f, 2560f / maxOf(w, h).coerceAtLeast(1))
+        if (scale < 1f) decoder.setTargetSize((w * scale).toInt().coerceAtLeast(1), (h * scale).toInt().coerceAtLeast(1))
+        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+    })
+    val bos = ByteArrayOutputStream()
+    bmp.compress(Bitmap.CompressFormat.JPEG, 88, bos)
+    return bos.toByteArray()
 }

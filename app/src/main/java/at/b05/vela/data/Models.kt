@@ -68,8 +68,27 @@ data class Look(
     val bgMode: String = "color",
     /** "light", "color" (Farbton passend zum Symbol) oder "glass" */
     val tileStyle: String = "color",
+    /** Statusleiste (TV): Reihenfolge der Symbole und ausgeblendete Symbole, jeweils kommagetrennt. */
+    val barOrder: String = DEFAULT_BAR,
+    val barHidden: String = "",
     val pin: String = "",
 ) {
+    /** Sichtbare Symbole der Statusleiste in der gewählten Reihenfolge („vela“ ist immer dabei). */
+    fun barItems(): List<String> {
+        val order = barOrder.split(',').map { it.trim() }.filter { it in BAR_ITEMS }.distinct()
+        val full = order + BAR_ITEMS.filter { it !in order }
+        val hidden = barHidden.split(',').map { it.trim() }.toSet()
+        return full.filter { it == "vela" || it !in hidden }
+    }
+
+    /** Alle Symbole in Reihenfolge (auch ausgeblendete) – für die Einstellungen. */
+    fun barAll(): List<String> {
+        val order = barOrder.split(',').map { it.trim() }.filter { it in BAR_ITEMS }.distinct()
+        return order + BAR_ITEMS.filter { it !in order }
+    }
+
+    fun barIsHidden(key: String) = key != "vela" && barHidden.split(',').map { it.trim() }.contains(key)
+
     fun toJson(): JSONObject = JSONObject().apply {
         put("columns", columns)
         put("iconScale", iconScale.toDouble())
@@ -82,10 +101,24 @@ data class Look(
         put("bgDim", bgDim.toDouble())
         put("bgMode", bgMode)
         put("tileStyle", tileStyle)
+        put("barOrder", barOrder)
+        put("barHidden", barHidden)
         put("pin", pin)
     }
 
     companion object {
+        /** inputs = Eingänge, network = WLAN/Ethernet, sleep = Schlaf-Timer, settings = Android-Einstellungen, vela = Vela-Einstellungen */
+        val BAR_ITEMS = listOf("inputs", "network", "sleep", "settings", "vela")
+        const val DEFAULT_BAR = "inputs,network,sleep,settings,vela"
+
+        fun barLabel(key: String) = when (key) {
+            "inputs" -> "Eingänge"
+            "network" -> "Netzwerk"
+            "sleep" -> "Schlaf-Timer"
+            "settings" -> "Einstellungen"
+            else -> "Vela"
+        }
+
         fun fromJson(o: JSONObject): Look = Look(
             columns = o.optInt("columns", 2).coerceIn(1, 4),
             iconScale = o.optDouble("iconScale", 1.0).toFloat(),
@@ -98,6 +131,8 @@ data class Look(
             bgDim = o.optDouble("bgDim", 0.15).toFloat(),
             bgMode = o.optString("bgMode").ifBlank { if (o.optString("bgImage").isNotBlank()) "image" else "color" },
             tileStyle = o.optString("tileStyle").ifBlank { "color" },
+            barOrder = o.optString("barOrder").ifBlank { DEFAULT_BAR },
+            barHidden = o.optString("barHidden"),
             pin = o.optString("pin"),
         )
     }

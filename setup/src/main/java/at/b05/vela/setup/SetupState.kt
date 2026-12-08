@@ -11,6 +11,7 @@ import at.b05.vela.setup.adb.FoundTv
 import io.github.muntashirakon.adb.AdbPairingRequiredException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -64,15 +65,43 @@ class SetupState(private val ctx: Context) {
     }
 
     /** Führt eine Aktion im Hintergrund aus, zeigt Fortschritt und Fehler verständlich an. */
-    fun run(title: String, refresh: Boolean = true, block: suspend () -> String?) {
+    /** Kurze Erfolgsmeldung (verschwindet nach ein paar Sekunden). */
+    var notice by mutableStateOf<String?>(null)
+    private var noticeJob: kotlinx.coroutines.Job? = null
+
+    private fun showNotice(text: String) {
+        notice = text
+        noticeJob?.cancel()
+        noticeJob = scope.launch {
+            kotlinx.coroutines.delay(5000)
+            notice = null
+        }
+    }
+
+    fun dismissMessage() {
+        message = null
+    }
+
+    /**
+     * Führt eine Aktion im Hintergrund aus, zeigt Fortschritt und Fehler verständlich an.
+     * Mit Zeitlimit: hängt der Fernseher, wird die Aktion abgebrochen statt ewig „läuft“ anzuzeigen.
+     */
+    fun run(title: String, refresh: Boolean = true, timeoutMs: Long = 90_000, block: suspend () -> String?) {
         if (busy != null) return
         busy = title
         message = null
         scope.launch {
             try {
-                val res = block()
+                val res = kotlinx.coroutines.withTimeout(timeoutMs) { block() }
                 if (!res.isNullOrBlank()) addLog("$title: $res")
-                if (refresh && connected) status = withContext(Dispatchers.IO) { ops.status() }
+                busy = "Aktualisiere Status"
+                if (refresh && connected) {
+                    status = kotlinx.coroutines.withTimeoutOrNull(30_000) { runInterruptible(Dispatchers.IO) { ops.status() } } ?: status
+                }
+                showNotice("✓ $title erledigt")
+            } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+                message = "$title: keine Antwort vom Fernseher (Zeitlimit). Verbindung prüfen und erneut versuchen."
+                addLog("$title: Zeitlimit")
             } catch (e: AdbPairingRequiredException) {
                 message = "Der Fernseher verlangt eine Kopplung: am Fernseher „Gerät mit Kopplungscode koppeln“ öffnen und unten Port + Code eingeben."
                 addLog("$title: Kopplung erforderlich")
@@ -92,7 +121,7 @@ class SetupState(private val ctx: Context) {
         port = p.trim()
         prefs.edit().putString("host", host).putString("port", port).apply()
         run("Verbinden") {
-            withContext(Dispatchers.IO) {
+            runInterruptible(Dispatchers.IO) {
                 runCatching { adb.disconnect() }
                 val ok = adb.connect(host, port.toIntOrNull() ?: 5555)
                 if (!ok && !adb.isConnected) throw IllegalStateException(
@@ -107,7 +136,7 @@ class SetupState(private val ctx: Context) {
     fun pair(h: String = host) {
         host = h.trim()
         run("Koppeln", refresh = false) {
-            val ok = withContext(Dispatchers.IO) { adb.pair(host, pairPort.trim().toInt(), pairCode.trim()) }
+            val ok = runInterruptible(Dispatchers.IO) { adb.pair(host, pairPort.trim().toInt(), pairCode.trim()) }
             if (!ok) throw IllegalStateException("Kopplung abgelehnt – Code und Port prüfen")
             "gekoppelt – jetzt verbinden"
         }

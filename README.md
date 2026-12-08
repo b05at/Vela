@@ -28,6 +28,7 @@ Einfacher, seniorentauglicher Android-Startbildschirm (Launcher) mit großen Sym
 - Den **System-Startbildschirm deaktivieren** – wie [cleanyourtv](https://github.com/gathin23/cleanyourtv) per `pm disable-user`, nie deinstalliert, mit automatischer Rücknahme falls die Home-Taste danach nicht bei Vela landet, und **Wiederherstellen** per Knopf
 - **Debloat** mit den getesteten Listen aus [cleanyourtv](https://github.com/gathin23/cleanyourtv) (MIT-Lizenz, über 500 TV-Modelle; Modell wird automatisch erkannt) oder über „Alle Apps“ – Häkchen setzen, übernehmen, jederzeit umkehrbar
 - „Google TV Einrichtung“ (setupwraith) wird nur auf Wunsch abgeschaltet: ohne sie funktioniert Casten vom Handy nach einem Neustart nicht mehr; vorher wird geprüft, dass ihr nicht das gespeicherte WLAN gehört
+- **Hintergrundfoto** vom Handy auf den Fernseher laden und wieder löschen
 - **Aktualisiert sich selbst** über GitHub-Releases
 - Den **Launcher einrichten**: Apps (mit Symbolen vom TV), Reihenfolge, Spalten, Kachelstil, Schrift, Uhr, Hintergrund – und mit einem Tipp auf den Fernseher übertragen
 
@@ -39,6 +40,7 @@ Eigene APK `Vela-TV-x.apk` (App-ID `at.b05.vela.tv`), parallel zur Handy-Version
 - **Statusleiste** wie im Vorbild: Begrüßung, große Uhr, Datum; rechts Eingänge (falls vorhanden), Netzwerk, Einstellungen und das Vela-Symbol für die Launcher-Einstellungen
 - Farbiges Leuchten passend zur gewählten App, großer App-Name, aktive Reihe in einer Glasfläche
 - **Automatische Updates**: Vela prüft täglich GitHub, lädt neue Versionen und spielt sie selbst ein (ab Android 12 nach dem ersten Mal ohne Rückfrage; sonst erscheint „Update installieren“ in der Statusleiste). Abschaltbar in den Einstellungen.
+- **Statusleiste anpassen**: Symbole aus- und einblenden oder verschieben (Vela-Einstellungen → Statusleiste oder Vela Setup)
 - **Schlaf-Timer** in der Statusleiste: 30 / 60 / 90 Minuten oder 2 Stunden, danach geht der Fernseher in Standby (eine Minute vorher kommt ein Hinweis; braucht den Home-Tasten-Dienst)
 - **Apps verschieben**: OK auf einer Kachel lange drücken → Kachel wackelt → mit den Pfeiltasten verschieben → OK legt ab
 - Bedienung mit der Fernbedienung (D-Pad)

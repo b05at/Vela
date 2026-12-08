@@ -372,26 +372,31 @@ private fun StatusBar(look: Look, onOpenVela: () -> Unit) {
                     AutoUpdate.pendingConfirm = null
                 }
             }
-            if (inputs.isNotEmpty()) {
-                Pill(Icons.Filled.Input, "Eingänge") {
-                    if (inputs.size == 1) TvSystem.openInput(ctx, inputs.first()) else showInputs = true
+            // Reihenfolge und Sichtbarkeit wählbar (Vela-Einstellungen oder Vela Setup)
+            look.barItems().forEach { key ->
+                when (key) {
+                    "inputs" -> if (inputs.isNotEmpty()) {
+                        Pill(Icons.Filled.Input, "Eingänge") {
+                            if (inputs.size == 1) TvSystem.openInput(ctx, inputs.first()) else showInputs = true
+                        }
+                    }
+                    "network" -> Pill(
+                        when (net) {
+                            NetState.ETHERNET -> Icons.Filled.Cable
+                            NetState.WIFI -> Icons.Filled.Wifi
+                            NetState.OFFLINE -> Icons.Filled.WifiOff
+                        },
+                        when (net) {
+                            NetState.ETHERNET -> "Ethernet"
+                            NetState.WIFI -> "WLAN"
+                            NetState.OFFLINE -> "Offline"
+                        },
+                    ) { TvSystem.openNetworkSettings(ctx) }
+                    "sleep" -> Pill(Icons.Filled.Bedtime, "Schlaf-Timer") { showSleep = true }
+                    "settings" -> Pill(Icons.Filled.Settings, "Einstellungen") { TvSystem.openSystemSettings(ctx) }
+                    "vela" -> Pill(Icons.Filled.Dashboard, "Vela", onClick = onOpenVela)
                 }
             }
-            Pill(
-                when (net) {
-                    NetState.ETHERNET -> Icons.Filled.Cable
-                    NetState.WIFI -> Icons.Filled.Wifi
-                    NetState.OFFLINE -> Icons.Filled.WifiOff
-                },
-                when (net) {
-                    NetState.ETHERNET -> "Ethernet"
-                    NetState.WIFI -> "WLAN"
-                    NetState.OFFLINE -> "Offline"
-                },
-            ) { TvSystem.openNetworkSettings(ctx) }
-            Pill(Icons.Filled.Bedtime, "Schlaf-Timer") { showSleep = true }
-            Pill(Icons.Filled.Settings, "Einstellungen") { TvSystem.openSystemSettings(ctx) }
-            Pill(Icons.Filled.Dashboard, "Vela", onClick = onOpenVela)
         }
     }
 

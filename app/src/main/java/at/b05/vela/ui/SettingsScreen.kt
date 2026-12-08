@@ -75,6 +75,8 @@ import at.b05.vela.data.HomeItem
 import at.b05.vela.data.Images
 import at.b05.vela.data.ItemType
 import at.b05.vela.data.Links
+import at.b05.vela.data.Look
+import androidx.compose.material3.Switch
 import at.b05.vela.data.Store
 import at.b05.vela.update.AutoUpdate
 import at.b05.vela.update.UpdateInfo
@@ -272,6 +274,7 @@ private fun MainSettings(
 
             // ---- Home-Taste (nur TV) ----
             if (BuildConfig.IS_TV) HomeButtonSection()
+            if (BuildConfig.IS_TV) StatusBarSection(store)
 
             // ---- Darstellung ----
             Section("Darstellung") {
@@ -544,4 +547,44 @@ private fun HomeButtonSection() {
             }
         }
     }
+}
+
+/** Vela TV: Symbole der Statusleiste ein-/ausblenden und verschieben. */
+@Composable
+private fun StatusBarSection(store: Store) {
+    val look = store.look
+    Section("Statusleiste") {
+        Text(
+            "Symbole oben rechts am Startbildschirm. „Vela“ bleibt immer sichtbar, damit die Einstellungen erreichbar sind.",
+            fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        val all = look.barAll()
+        all.forEachIndexed { i, key ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(Look.barLabel(key), fontSize = 17.sp, modifier = Modifier.weight(1f))
+                IconButton(onClick = { moveBar(store, all, i, -1) }, enabled = i > 0) { Icon(Icons.Filled.KeyboardArrowUp, "Nach links") }
+                IconButton(onClick = { moveBar(store, all, i, 1) }, enabled = i < all.lastIndex) { Icon(Icons.Filled.KeyboardArrowDown, "Nach rechts") }
+                Switch(
+                    checked = !look.barIsHidden(key),
+                    enabled = key != "vela",
+                    onCheckedChange = { on ->
+                        val hidden = look.barHidden.split(',').map { it.trim() }.filter { it.isNotBlank() && it != key }
+                        store.updateLook { it.copy(barHidden = (if (on) hidden else hidden + key).joinToString(",")) }
+                    },
+                )
+            }
+        }
+        if (look.barOrder != Look.DEFAULT_BAR || look.barHidden.isNotBlank()) {
+            TextButton(onClick = { store.updateLook { it.copy(barOrder = Look.DEFAULT_BAR, barHidden = "") } }) { Text("Zurücksetzen") }
+        }
+    }
+}
+
+private fun moveBar(store: Store, all: List<String>, index: Int, delta: Int) {
+    val list = all.toMutableList()
+    val j = index + delta
+    if (j !in list.indices) return
+    val x = list.removeAt(index)
+    list.add(j, x)
+    store.updateLook { it.copy(barOrder = list.joinToString(",")) }
 }

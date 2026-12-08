@@ -234,6 +234,28 @@ class TvOps(private val adb: AdbManager) {
     fun setEnabled(pkg: String, enabled: Boolean): String =
         if (enabled) sh("pm enable --user 0 $pkg 2>&1") else sh("pm disable-user --user 0 $pkg 2>&1")
 
+    /** Hintergrundbild auf den Fernseher laden: erst nach /data/local/tmp, dann an Vela TV übergeben. */
+    fun uploadBackground(jpeg: ByteArray, onProgress: (Float) -> Unit): String {
+        val tmp = "/data/local/tmp/vela-background.jpg"
+        adb.execWithInput("head -c ${jpeg.size} > $tmp", jpeg, onProgress)
+        val size = sh("stat -c %s $tmp 2>/dev/null").toLongOrNull() ?: 0L
+        if (size != jpeg.size.toLong()) throw IOException("Übertragung unvollständig ($size von ${jpeg.size} Bytes)")
+        val out = sh("content write --uri $CONFIG_URI/background < $tmp 2>&1")
+        sh("rm -f $tmp")
+        // Vela TV verkleinert und speichert das Bild im Hintergrund – kurz warten und prüfen
+        repeat(20) {
+            Thread.sleep(500)
+            if (readConfig().optJSONObject("look")?.optString("bgMode") == "image") return "Hintergrund gesetzt"
+        }
+        throw IOException("Vela TV hat das Bild nicht übernommen. ${out.take(200)}")
+    }
+
+    fun clearBackground(): String {
+        val out = sh("content call --uri $CONFIG_URI --method clearBackground")
+        if (!out.contains("result=ok")) throw IOException("Löschen fehlgeschlagen: $out")
+        return "Hintergrund gelöscht"
+    }
+
     fun writeConfig(cfg: JSONObject) {
         val b64 = Base64.encodeToString(cfg.toString().toByteArray(), Base64.NO_WRAP)
         val out = sh("content call --uri $CONFIG_URI --method set --arg $b64")

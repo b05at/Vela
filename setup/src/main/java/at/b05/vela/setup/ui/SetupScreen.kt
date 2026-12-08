@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
@@ -56,6 +57,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 
 private val Ok = Color(0xFF00796B)
@@ -148,9 +150,17 @@ fun SetupScreen(state: SetupState, onConfigure: () -> Unit, onDebloat: () -> Uni
                     }
                 }
             }
+            state.notice?.let {
+                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFE0F2F1)), modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+                    Text(it, Modifier.padding(12.dp), color = Ok, fontWeight = FontWeight.SemiBold)
+                }
+            }
             state.message?.let {
                 Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF3E0)), modifier = Modifier.fillMaxWidth()) {
-                    Text(it, Modifier.padding(12.dp), color = Color(0xFF6D3B00))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(it, Modifier.weight(1f).padding(12.dp), color = Color(0xFF6D3B00))
+                        IconButton(onClick = { state.dismissMessage() }) { Icon(Icons.Filled.Close, "Schließen", tint = Color(0xFF6D3B00)) }
+                    }
                 }
             }
 
@@ -241,11 +251,11 @@ fun SetupScreen(state: SetupState, onConfigure: () -> Unit, onDebloat: () -> Uni
                 Step(2, "Vela TV installieren", done = st?.velaVersion != null) {
                     Text(if (st?.velaVersion != null) "Installiert: Version ${st.velaVersion}" else "Vela TV ist noch nicht installiert.")
                     Button(onClick = {
-                        state.run("Vela TV installieren") {
+                        state.run("Vela TV installieren", timeoutMs = 600_000) {
                             state.busy = "Lade Vela TV von GitHub"
-                            val (ver, apk) = withContext(Dispatchers.IO) { state.ops.downloadVelaTv() }
+                            val (ver, apk) = runInterruptible(Dispatchers.IO) { state.ops.downloadVelaTv() }
                             state.busy = "Installiere Vela TV $ver"
-                            withContext(Dispatchers.IO) { state.ops.installVela(apk) { p -> state.progress = p } }
+                            runInterruptible(Dispatchers.IO) { state.ops.installVela(apk) { p -> state.progress = p } }
                             "Version $ver installiert"
                         }
                     }, enabled = !busy) { Text(if (st?.velaVersion != null) "Neueste Version installieren" else "Installieren") }
@@ -263,7 +273,7 @@ fun SetupScreen(state: SetupState, onConfigure: () -> Unit, onDebloat: () -> Uni
                     )
                     Button(onClick = {
                         state.run("Startbildschirm festlegen") {
-                            withContext(Dispatchers.IO) {
+                            runInterruptible(Dispatchers.IO) {
                                 state.ops.setVelaAsHome() + "\n" + state.ops.enableHomeService()
                             }
                         }
@@ -316,7 +326,7 @@ fun SetupScreen(state: SetupState, onConfigure: () -> Unit, onDebloat: () -> Uni
                                 (stock.any { !it.disabled } || (includeSetup && sw?.installed == true && !sw.disabled)),
                         ) { Text("Abschalten") }
                         OutlinedButton(
-                            onClick = { state.run("Wiederherstellen") { withContext(Dispatchers.IO) { state.ops.restoreStockLaunchers() } } },
+                            onClick = { state.run("Wiederherstellen") { runInterruptible(Dispatchers.IO) { state.ops.restoreStockLaunchers() } } },
                             enabled = !busy && (stock.any { it.disabled } || sw?.disabled == true),
                         ) { Text("Wiederherstellen") }
                     }
@@ -337,7 +347,7 @@ fun SetupScreen(state: SetupState, onConfigure: () -> Unit, onDebloat: () -> Uni
                     Text("Apps, Reihenfolge, Spalten, Kachelstil und Hintergrund bequem am Handy wählen und auf den Fernseher übertragen.")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = onConfigure, enabled = !busy && st?.velaVersion != null) { Text("Einrichten") }
-                        OutlinedButton(onClick = { state.run("Vela öffnen", refresh = false) { withContext(Dispatchers.IO) { state.ops.openVela() } } }, enabled = !busy && st?.velaVersion != null) {
+                        OutlinedButton(onClick = { state.run("Vela öffnen", refresh = false) { runInterruptible(Dispatchers.IO) { state.ops.openVela() } } }, enabled = !busy && st?.velaVersion != null) {
                             Text("Am TV öffnen")
                         }
                     }
@@ -367,7 +377,7 @@ fun SetupScreen(state: SetupState, onConfigure: () -> Unit, onDebloat: () -> Uni
                 TextButton(onClick = {
                     confirmDisable = false
                     state.run("System-Startbildschirm abschalten") {
-                        val changed = withContext(Dispatchers.IO) { state.ops.disableStockLaunchers(includeSetup) }
+                        val changed = runInterruptible(Dispatchers.IO) { state.ops.disableStockLaunchers(includeSetup) }
                         "deaktiviert: " + changed.joinToString().ifBlank { "nichts zu tun" }
                     }
                 }) { Text("Abschalten") }

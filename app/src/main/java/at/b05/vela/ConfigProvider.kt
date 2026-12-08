@@ -9,6 +9,10 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
+import android.os.ParcelFileDescriptor
+import at.b05.vela.data.Images
+import java.io.File
+import java.io.FileNotFoundException
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
@@ -30,6 +34,8 @@ import java.util.concurrent.TimeUnit
  *  content query --uri content://<appId>.config/apps     -> Spalte b64 = Base64(JSON [{pkg, cls, label, icon}])
  *  content query --uri content://<appId>.config/packages -> Spalte b64 = Base64(JSON [{pkg, label, system, enabled}])
  *  content call  --uri content://<appId>.config --method set --arg <Base64(JSON)>
+ *  content call  --uri content://<appId>.config --method clearBackground
+ *  content write --uri content://<appId>.config/background < bild.jpg
  */
 class ConfigProvider : ContentProvider() {
 
@@ -49,6 +55,10 @@ class ConfigProvider : ContentProvider() {
 
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
         val out = Bundle()
+        if (method == "clearBackground") {
+            onMain { VelaApp.store.updateLook { it.copy(bgImage = "", bgMode = if (it.bgMode == "image") "color" else it.bgMode) } }
+            out.putString("result", "ok")
+        }
         if (method == "set" && arg != null) {
             val ok = runCatching { importConfig(JSONObject(String(Base64.decode(arg, Base64.DEFAULT)))) }.isSuccess
             out.putString("result", if (ok) "ok" else "error")
@@ -120,6 +130,38 @@ class ConfigProvider : ContentProvider() {
             }
         }
         done.await(5, TimeUnit.SECONDS)
+    }
+
+    /**
+     * Hintergrundbild vom Handy empfangen:
+     *  content write --uri content://<appId>.config/background < bild.jpg
+     * Nach dem Schließen wird das Bild verkleinert gespeichert und als Hintergrund gesetzt.
+     */
+    override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+        if (uri.lastPathSegment != "background" || !mode.contains('w')) throw FileNotFoundException(uri.toString())
+        val ctx = context!!
+        val tmp = File(ctx.cacheDir, "incoming-background")
+        return ParcelFileDescriptor.open(
+            tmp,
+            ParcelFileDescriptor.MODE_WRITE_ONLY or ParcelFileDescriptor.MODE_CREATE or ParcelFileDescriptor.MODE_TRUNCATE,
+            Handler(Looper.getMainLooper()),
+        ) { error ->
+            if (error == null && tmp.length() > 0) {
+                Thread {
+                    val path = Images.importUri(ctx, Uri.fromFile(tmp), "bg", 2560, jpeg = true)
+                    tmp.delete()
+                    if (path != null) onMain { VelaApp.store.updateLook { it.copy(bgImage = path, bgMode = "image") } }
+                }.start()
+            } else tmp.delete()
+        }
+    }
+
+    private fun onMain(block: () -> Unit) {
+        val done = CountDownLatch(1)
+        Handler(Looper.getMainLooper()).post {
+            try { block() } finally { done.countDown() }
+        }
+        if (Looper.myLooper() != Looper.getMainLooper()) done.await(5, TimeUnit.SECONDS)
     }
 
     override fun getType(uri: Uri): String? = null
