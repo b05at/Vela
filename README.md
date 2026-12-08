@@ -5,6 +5,7 @@ Einfacher, seniorentauglicher Android-Startbildschirm (Launcher) mit großen Sym
 ## Funktionen
 
 - **Große Kacheln** mit Uhr und Datum, 1–4 Spalten, Symbol- und Schriftgröße einstellbar
+- **Bildschirm aus per Doppeltipp** auf eine freie Stelle (optional, über eine kleine Bedienungshilfe; Entsperren per Fingerabdruck bleibt möglich)
 - **Keine App-Übersicht** – angezeigt wird nur, was in den Einstellungen ausgewählt wurde
 - **Wählbarer Hintergrund**: Farben (ohne Rot), eigenes Foto oder das **Systemhintergrundbild** (inkl. Zugang zur System-Hintergrundauswahl), optional abgedunkelt
 - **Einheitliche Symbole**: App-Symbole werden in dieselbe abgerundete Form gebracht; Kachelstile *Farbig* (Farbton passend zum Symbol), *Hell* und *Glas*

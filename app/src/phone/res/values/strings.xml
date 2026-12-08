@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lock_label">Vela – Bildschirm aus per Doppeltipp</string>
+    <string name="lock_desc">Schaltet den Bildschirm aus, wenn du am Vela-Startbildschirm doppelt auf eine freie Stelle tippst. Vela liest dabei keine Inhalte und keine Eingaben.</string>
+</resources>

@@ -71,6 +71,8 @@ data class Look(
     /** Statusleiste (TV): Reihenfolge der Symbole und ausgeblendete Symbole, jeweils kommagetrennt. */
     val barOrder: String = DEFAULT_BAR,
     val barHidden: String = "",
+    /** Handy: Doppeltipp auf freie Fläche schaltet den Bildschirm aus. */
+    val doubleTapLock: Boolean = false,
     val pin: String = "",
 ) {
     /** Sichtbare Symbole der Statusleiste in der gewählten Reihenfolge („vela“ ist immer dabei). */
@@ -103,6 +105,7 @@ data class Look(
         put("tileStyle", tileStyle)
         put("barOrder", barOrder)
         put("barHidden", barHidden)
+        put("doubleTapLock", doubleTapLock)
         put("pin", pin)
     }
 
@@ -133,6 +136,7 @@ data class Look(
             tileStyle = o.optString("tileStyle").ifBlank { "color" },
             barOrder = o.optString("barOrder").ifBlank { DEFAULT_BAR },
             barHidden = o.optString("barHidden"),
+            doubleTapLock = o.optBoolean("doubleTapLock", false),
             pin = o.optString("pin"),
         )
     }

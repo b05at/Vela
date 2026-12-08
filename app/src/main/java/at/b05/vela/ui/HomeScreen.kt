@@ -9,6 +9,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.detectTapGestures
+import android.widget.Toast
+import at.b05.vela.ScreenLockService
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -110,7 +113,20 @@ fun HomeScreen(
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .then(
+                // Doppeltipp auf eine freie Stelle: Bildschirm aus (Kacheln fangen ihre Tipps selbst ab)
+                if (look.doubleTapLock && !tv) Modifier.pointerInput(Unit) {
+                    detectTapGestures(onDoubleTap = {
+                        if (!ScreenLockService.lockScreen()) {
+                            Toast.makeText(ctx, "Bitte in den Vela-Einstellungen „Bildschirm aus per Doppeltipp“ einrichten", Toast.LENGTH_LONG).show()
+                        }
+                    })
+                } else Modifier
+            )
+    ) {
         HomeBackground(look)
         Column(
             Modifier

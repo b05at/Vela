@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import at.b05.vela.BuildConfig
 import at.b05.vela.HomeOverrideService
+import at.b05.vela.ScreenLockService
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.ui.text.font.FontFamily
 import kotlinx.coroutines.delay
@@ -275,6 +276,7 @@ private fun MainSettings(
             // ---- Home-Taste (nur TV) ----
             if (BuildConfig.IS_TV) HomeButtonSection()
             if (BuildConfig.IS_TV) StatusBarSection(store)
+            if (!BuildConfig.IS_TV) ScreenOffSection(store)
 
             // ---- Darstellung ----
             Section("Darstellung") {
@@ -587,4 +589,53 @@ private fun moveBar(store: Store, all: List<String>, index: Int, delta: Int) {
     val x = list.removeAt(index)
     list.add(j, x)
     store.updateLook { it.copy(barOrder = list.joinToString(",")) }
+}
+
+/** Handy: Bildschirm per Doppeltipp ausschalten. */
+@Composable
+private fun ScreenOffSection(store: Store) {
+    val ctx = LocalContext.current
+    val look = store.look
+    var serviceOn by remember { mutableStateOf(ScreenLockService.isEnabled(ctx)) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            serviceOn = ScreenLockService.isEnabled(ctx)
+            delay(1500)
+        }
+    }
+    Section("Bildschirm") {
+        SwitchRow("Doppeltippen schaltet den Bildschirm aus", look.doubleTapLock) { on ->
+            store.updateLook { it.copy(doubleTapLock = on) }
+            if (on && !ScreenLockService.isEnabled(ctx)) {
+                runCatching {
+                    ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+            }
+        }
+        if (look.doubleTapLock) {
+            if (serviceOn) {
+                Text("✓ Eingerichtet – doppelt auf eine freie Stelle am Startbildschirm tippen.", color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.SemiBold)
+            } else {
+                Text(
+                    "Noch einmalig einschalten: Bedienungshilfen → „Vela – Bildschirm aus per Doppeltipp“ → an. " +
+                        "Ist der Eintrag ausgegraut, zuerst in den App-Infos von Vela oben rechts (⋮) " +
+                        "„Eingeschränkte Einstellungen zulassen“ wählen.",
+                    fontSize = 14.sp,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = {
+                        runCatching { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    }) { Text("Bedienungshilfen") }
+                    OutlinedButton(onClick = {
+                        runCatching {
+                            ctx.startActivity(
+                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${ctx.packageName}"))
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                    }) { Text("App-Infos") }
+                }
+            }
+        }
+    }
 }
