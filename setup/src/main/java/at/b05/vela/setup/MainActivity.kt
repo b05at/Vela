@@ -12,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import at.b05.vela.setup.ui.ConfigScreen
+import at.b05.vela.setup.ui.DebloatScreen
 import at.b05.vela.setup.ui.SetupScreen
 
 class MainActivity : ComponentActivity() {
@@ -31,9 +32,12 @@ class MainActivity : ComponentActivity() {
                     surface = Color(0xFFF5F7FA),
                 )
             ) {
-                var configuring by remember { mutableStateOf(false) }
-                if (configuring) ConfigScreen(state) { configuring = false }
-                else SetupScreen(state) { configuring = true }
+                var screen by remember { mutableStateOf("setup") }
+                when (screen) {
+                    "config" -> ConfigScreen(state) { screen = "setup" }
+                    "debloat" -> DebloatScreen(state) { screen = "setup" }
+                    else -> SetupScreen(state, onConfigure = { screen = "config" }, onDebloat = { screen = "debloat" })
+                }
             }
         }
     }

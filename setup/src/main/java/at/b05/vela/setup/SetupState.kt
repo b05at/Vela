@@ -120,4 +120,8 @@ class SetupState(private val ctx: Context) {
     }
 
     fun refresh() = run("Status") { null }
+
+    fun launch(block: suspend () -> Unit) {
+        scope.launch { block() }
+    }
 }

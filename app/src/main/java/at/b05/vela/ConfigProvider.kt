@@ -4,6 +4,8 @@ import android.content.ContentProvider
 import android.content.ContentValues
 import android.database.Cursor
 import android.database.MatrixCursor
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
@@ -26,6 +28,7 @@ import java.util.concurrent.TimeUnit
  *
  *  content query --uri content://<appId>.config/config   -> Spalte b64 = Base64(JSON {items, look})
  *  content query --uri content://<appId>.config/apps     -> Spalte b64 = Base64(JSON [{pkg, cls, label, icon}])
+ *  content query --uri content://<appId>.config/packages -> Spalte b64 = Base64(JSON [{pkg, label, system, enabled}])
  *  content call  --uri content://<appId>.config --method set --arg <Base64(JSON)>
  */
 class ConfigProvider : ContentProvider() {
@@ -39,6 +42,7 @@ class ConfigProvider : ContentProvider() {
         when (uri.lastPathSegment) {
             "config" -> c.addRow(arrayOf(b64(exportConfig().toString())))
             "apps" -> c.addRow(arrayOf(b64(exportApps().toString())))
+            "packages" -> c.addRow(arrayOf(b64(exportPackages().toString())))
         }
         return c
     }
@@ -74,6 +78,24 @@ class ConfigProvider : ContentProvider() {
                     .put("label", app.label).put("icon", icon ?: "")
             )
         }
+        return arr
+    }
+
+    /** Alle installierten Pakete mit Namen (für die Debloat-Liste in Vela Setup). */
+    private fun exportPackages(): JSONArray {
+        val pm = context!!.packageManager
+        val arr = JSONArray()
+        @Suppress("DEPRECATION")
+        pm.getInstalledApplications(PackageManager.MATCH_DISABLED_COMPONENTS or PackageManager.MATCH_DISABLED_UNTIL_USED_COMPONENTS)
+            .forEach { ai ->
+                arr.put(
+                    JSONObject()
+                        .put("pkg", ai.packageName)
+                        .put("label", runCatching { ai.loadLabel(pm).toString() }.getOrDefault(ai.packageName))
+                        .put("system", (ai.flags and ApplicationInfo.FLAG_SYSTEM) != 0)
+                        .put("enabled", ai.enabled)
+                )
+            }
         return arr
     }
 

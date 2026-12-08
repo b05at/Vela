@@ -79,6 +79,17 @@ class Store(private val context: Context) {
         saveItems(list)
     }
 
+    /** Eintrag an die Position eines anderen Eintrags verschieben (Verschieben am TV). */
+    fun moveTo(id: String, targetId: String) {
+        val list = items.toMutableList()
+        val from = list.indexOfFirst { it.id == id }
+        val to = list.indexOfFirst { it.id == targetId }
+        if (from < 0 || to < 0 || from == to) return
+        val moved = list.removeAt(from)
+        list.add(to, moved)
+        saveItems(list)
+    }
+
     fun hasApp(app: AppEntry): Boolean =
         items.any { it.type == ItemType.APP && it.packageName == app.packageName && it.className == app.className }
 

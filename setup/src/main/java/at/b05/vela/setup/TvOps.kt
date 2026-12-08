@@ -12,6 +12,8 @@ import java.util.concurrent.TimeUnit
 /** Ein vorinstallierter Startbildschirm des Fernsehers. */
 data class StockLauncher(val pkg: String, val label: String, val installed: Boolean, val disabled: Boolean)
 
+data class TvPackage(val pkg: String, val label: String, val system: Boolean, val disabled: Boolean)
+
 data class TvStatus(
     val model: String,
     val sdk: Int,
@@ -20,6 +22,9 @@ data class TvStatus(
     val homeComponent: String,
     val homeServiceOn: Boolean,
     val launchers: List<StockLauncher>,
+    val setupwraith: StockLauncher,
+    val device: String = "",
+    val manufacturer: String = "",
 )
 
 /**
@@ -40,9 +45,28 @@ class TvOps(private val adb: AdbManager) {
             "com.google.android.tvlauncher" to "Android TV Startbildschirm",
             "com.google.android.leanbacklauncher" to "Android TV (alt)",
             "com.mitv.tvhome" to "Xiaomi PatchWall",
-            // Google-TV-Einrichtung beansprucht sonst die Home-Taste, sobald der Launcher fehlt
-            "com.google.android.tungsten.setupwraith" to "Google TV Einrichtung",
         )
+
+        /**
+         * Google-TV-Einrichtung: übernimmt auf manchen Geräten die Home-Taste, sobald der Launcher fehlt.
+         * Achtung (laut cleanyourtv): Ohne sie funktioniert Casten vom Handy nach einem Neustart nicht mehr,
+         * und gehört ihr das gespeicherte WLAN, löscht Android dieses beim Deaktivieren.
+         */
+        const val SETUPWRAITH = "com.google.android.tungsten.setupwraith"
+
+        /** Diese Pakete bietet die Debloat-Liste nie an (System, Vela, Startbildschirm). */
+        val PROTECTED = setOf(
+            "android", "com.android.systemui", "com.android.settings", "com.android.tv.settings",
+            "com.android.packageinstaller", "com.google.android.packageinstaller",
+            "com.android.permissioncontroller", "com.google.android.permissioncontroller",
+            "com.google.android.gms", "com.google.android.gsf", "com.android.vending",
+            "com.android.bluetooth", "com.android.networkstack", "com.google.android.networkstack",
+            "com.android.shell", "com.android.inputdevices", "com.android.location.fused",
+            "com.google.android.tvkeyboard", "com.google.android.inputmethod.latin", "com.android.webview",
+            "com.google.android.webview", "com.google.android.ext.services", "com.android.externalstorage",
+            "com.android.providers.settings", "com.android.providers.media", "com.android.server.telecom",
+            "at.b05.vela.tv", "at.b05.vela", SETUPWRAITH,
+        ) + STOCK.map { it.first }
 
         private val http = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(120, TimeUnit.SECONDS).build()
     }
@@ -65,6 +89,9 @@ class TvOps(private val adb: AdbManager) {
             homeComponent = home,
             homeServiceOn = services.split(':').any { it.trim() == VELA_SERVICE || it.trim() == "$VELA_PKG/.HomeOverrideService" },
             launchers = STOCK.map { (pkg, label) -> StockLauncher(pkg, label, pkg in all, pkg in disabled) },
+            setupwraith = StockLauncher(SETUPWRAITH, "Google TV Einrichtung", SETUPWRAITH in all, SETUPWRAITH in disabled),
+            device = sh("getprop ro.product.device"),
+            manufacturer = sh("getprop ro.product.manufacturer"),
         )
     }
 
@@ -131,19 +158,33 @@ class TvOps(private val adb: AdbManager) {
      * System-Startbildschirm deaktivieren (pm disable-user, umkehrbar). Sicherheitsnetz:
      * vorher muss Vela installiert sein; landet die Home-Taste danach nicht bei Vela, wird alles zurückgenommen.
      */
-    fun disableStockLaunchers(): List<String> {
+    fun disableStockLaunchers(includeSetup: Boolean): List<String> {
         val st = status()
         if (st.velaVersion == null) throw IOException("Bitte zuerst Vela TV installieren")
+        if (includeSetup && st.setupwraith.installed && !st.setupwraith.disabled) {
+            val owners = sh("dumpsys wifi | grep -o 'cname=[^ ]*'")
+            if (owners.contains(SETUPWRAITH)) throw IOException(
+                "Das gespeicherte WLAN gehört der Google-TV-Einrichtung – beim Abschalten wäre der Fernseher offline. " +
+                    "Am Fernseher unter Netzwerk das WLAN einmal entfernen und neu verbinden, dann erneut versuchen."
+            )
+        }
         setVelaAsHome()
         val changed = mutableListOf<String>()
-        st.launchers.filter { it.installed && !it.disabled }.forEach { l ->
-            val out = sh("pm disable-user --user 0 ${l.pkg} 2>&1")
-            if (out.contains("disabled", ignoreCase = true)) changed += l.pkg
+        val targets = st.launchers.filter { it.installed && !it.disabled }.map { it.pkg } +
+            if (includeSetup && st.setupwraith.installed && !st.setupwraith.disabled) listOf(SETUPWRAITH) else emptyList()
+        targets.forEach { pkg ->
+            val out = sh("pm disable-user --user 0 $pkg 2>&1")
+            if (out.contains("disabled", ignoreCase = true)) changed += pkg
         }
         setVelaAsHome()
         val home = homeComponent()
         if (!home.startsWith(VELA_PKG)) {
             changed.forEach { sh("pm enable --user 0 $it") }
+            if (!includeSetup && home.contains("setupwraith")) throw IOException(
+                "Auf diesem Gerät übernimmt dann die Google-TV-Einrichtung die Home-Taste. " +
+                    "Option „Auch Google-TV-Einrichtung abschalten“ wählen (Casten vom Handy geht danach nicht mehr) " +
+                    "oder den System-Startbildschirm eingeschaltet lassen – der Home-Tasten-Dienst bringt dich trotzdem zu Vela."
+            )
             throw IOException("Home-Taste landet nicht bei Vela ($home) – Änderungen wurden zurückgenommen")
         }
         sh("am start -a android.intent.action.MAIN -c android.intent.category.HOME")
@@ -153,7 +194,7 @@ class TvOps(private val adb: AdbManager) {
     /** Alle System-Startbildschirme wieder einschalten. */
     fun restoreStockLaunchers(): String {
         val log = StringBuilder()
-        STOCK.forEach { (pkg, _) -> log.appendLine("$pkg: " + sh("pm enable --user 0 $pkg 2>&1")) }
+        (STOCK.map { it.first } + SETUPWRAITH).forEach { pkg -> log.appendLine("$pkg: " + sh("pm enable --user 0 $pkg 2>&1")) }
         return log.toString().trim()
     }
 
@@ -171,6 +212,25 @@ class TvOps(private val adb: AdbManager) {
     fun readConfig(): JSONObject = JSONObject(queryB64("config"))
 
     fun readApps(): JSONArray = JSONArray(queryB64("apps"))
+
+    /** Alle Pakete mit Namen (über Vela TV); ältere Vela-Versionen: nur Paketnamen. */
+    fun packages(): List<TvPackage> {
+        val disabled = sh("pm list packages -d").lines().map { it.removePrefix("package:").trim() }.toSet()
+        return runCatching {
+            val arr = JSONArray(queryB64("packages"))
+            (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                val pkg = o.getString("pkg")
+                TvPackage(pkg, o.optString("label", pkg), o.optBoolean("system"), pkg in disabled)
+            }
+        }.getOrElse {
+            sh("pm list packages").lines().map { it.removePrefix("package:").trim() }.filter { it.isNotBlank() }
+                .map { TvPackage(it, it, true, it in disabled) }
+        }.sortedBy { it.label.lowercase() }
+    }
+
+    fun setEnabled(pkg: String, enabled: Boolean): String =
+        if (enabled) sh("pm enable --user 0 $pkg 2>&1") else sh("pm disable-user --user 0 $pkg 2>&1")
 
     fun writeConfig(cfg: JSONObject) {
         val b64 = Base64.encodeToString(cfg.toString().toByteArray(), Base64.NO_WRAP)

@@ -1,13 +1,22 @@
 package at.b05.vela.ui
 
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
+import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -25,16 +34,24 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Cable
+import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.Input
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material.icons.filled.WifiOff
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -44,17 +61,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -63,29 +84,37 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import at.b05.vela.data.Apps
 import at.b05.vela.data.HomeItem
 import at.b05.vela.data.IconMode
 import at.b05.vela.data.Images
 import at.b05.vela.data.ItemType
 import at.b05.vela.data.Look
+import at.b05.vela.data.NetState
 import at.b05.vela.data.Store
+import at.b05.vela.data.TvInput
+import at.b05.vela.data.TvSystem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
+private val White60 = Color.White.copy(alpha = 0.6f)
+
 /**
- * Vela TV im Apple-TV-Stil: oben ein großes „Top Shelf“ mit der gerade gewählten App,
- * darunter ruhige 16:9-Kacheln, die sich beim Auswählen anheben. Schlicht, dunkel, ohne Ablenkung.
+ * Vela TV im Apple-TV-Stil:
+ * Statusleiste (Begrüßung, Uhr, Datum, Eingänge/Netzwerk/Einstellungen), farbiges Leuchten passend zur gewählten App,
+ * großer App-Name und Kachelreihen, deren aktive Reihe in einer Glasfläche liegt.
+ * Langes Drücken von OK auf einer Kachel startet das Verschieben.
  */
 @Composable
 fun TvHomeScreen(
@@ -97,223 +126,169 @@ fun TvHomeScreen(
     val ctx = LocalContext.current
     val look = store.look
     val items = remember(store.items, refreshKey) { store.items.filter { Apps.isAvailable(ctx, it) } }
-    var focusedId by remember { mutableStateOf<String?>(null) }
-    val focused = items.firstOrNull { it.id == focusedId } ?: items.firstOrNull()
-    val firstFocus = remember { FocusRequester() }
+    val cols = look.columns.coerceIn(3, 6)
+    val rows = remember(items, cols) { items.chunked(cols) }
 
-    if (items.isNotEmpty()) {
-        LaunchedEffect(items.first().id, refreshKey) {
+    var focusedId by remember { mutableStateOf<String?>(null) }
+    var movingId by remember { mutableStateOf<String?>(null) }
+    val focused = items.firstOrNull { it.id == focusedId }
+    val requesters = remember { HashMap<String, FocusRequester>() }
+    fun requester(id: String) = requesters.getOrPut(id) { FocusRequester() }
+    val listState = rememberLazyListState()
+
+    // Beim Start / nach Rückkehr: zuletzt gewählte bzw. erste Kachel fokussieren
+    LaunchedEffect(refreshKey, items.firstOrNull()?.id) {
+        if (items.isNotEmpty() && movingId == null) {
             delay(150)
-            runCatching { firstFocus.requestFocus() }
+            val id = focusedId?.takeIf { f -> items.any { it.id == f } } ?: items.first().id
+            runCatching { requester(id).requestFocus() }
         }
     }
+    // Beim Verschieben folgt der Fokus der Kachel (auch über Reihen hinweg)
+    LaunchedEffect(store.items, movingId) {
+        val id = movingId ?: return@LaunchedEffect
+        val row = rows.indexOfFirst { r -> r.any { it.id == id } }
+        if (row >= 0) runCatching { listState.animateScrollToItem(row) }
+        delay(30)
+        runCatching { requester(id).requestFocus() }
+    }
+
+    fun move(id: String, delta: Int) {
+        val i = items.indexOfFirst { it.id == id }
+        if (i < 0) return
+        val j = (i + delta).coerceIn(0, items.lastIndex)
+        if (i == j) return
+        store.moveTo(id, items[j].id)
+    }
+
+    val accent = focused?.let { rememberAccent(it) } ?: Color(0xFF3A4A63)
+    val glow by animateColorAsState(accent, tween(500), label = "glow")
 
     Box(Modifier.fillMaxSize()) {
-        TvBackground(look)
+        TvBackground(look, glow)
         Column(Modifier.fillMaxSize()) {
-            // ---- Top Shelf ----
-            Box(Modifier.fillMaxWidth().fillMaxHeight(0.46f)) {
-                Crossfade(targetState = focused, animationSpec = tween(350), label = "shelf") { item ->
-                    if (item != null) TopShelf(item, look) else Box(Modifier.fillMaxSize())
-                }
-                TvClock(look, onOpenSettings, Modifier.align(Alignment.TopEnd).padding(top = 28.dp, end = 56.dp))
+            StatusBar(look, onOpenSettings)
+
+            Spacer(Modifier.weight(1f))
+            // Großer Name der gewählten App
+            AnimatedContent(
+                targetState = if (movingId != null) "Verschieben" else focused?.label.orEmpty(),
+                transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) },
+                label = "title",
+                modifier = Modifier.padding(start = 64.dp, bottom = 14.dp),
+            ) { title ->
+                Text(
+                    title,
+                    style = TextStyle(fontSize = 46.sp, fontWeight = FontWeight.Light, color = Color.White, letterSpacing = (-0.5).sp),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
             }
 
-            // ---- Kacheln ----
             if (items.isEmpty()) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        "Noch keine Apps ausgewählt – Einstellungen: oben bei der Uhr OK 3 Sekunden halten,\noder mit der App „Vela Setup“ am Handy einrichten.",
-                        color = Color.White.copy(alpha = 0.8f), fontSize = 22.sp, textAlign = TextAlign.Center,
-                    )
-                }
+                Text(
+                    "Noch keine Apps – oben rechts das Vela-Symbol wählen oder mit „Vela Setup“ am Handy einrichten.",
+                    color = White60, fontSize = 22.sp, modifier = Modifier.padding(start = 64.dp, bottom = 120.dp),
+                )
             } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(look.columns.coerceIn(3, 6)),
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 56.dp, end = 56.dp, top = 12.dp, bottom = 48.dp),
-                    verticalArrangement = Arrangement.spacedBy(28.dp),
-                    horizontalArrangement = Arrangement.spacedBy(36.dp),
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxWidth().fillMaxHeight(0.58f),
+                    contentPadding = PaddingValues(start = 44.dp, end = 44.dp, bottom = 40.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
-                    itemsIndexed(items, key = { _, it -> it.id }) { index, item ->
-                        TvTile(
-                            item = item,
-                            look = look,
-                            modifier = if (index == 0) Modifier.focusRequester(firstFocus) else Modifier,
-                            onFocused = { focusedId = item.id },
-                            onClick = { onLaunch(item) },
-                        )
+                    itemsIndexed(rows, key = { i, _ -> "row$i" }) { _, row ->
+                        val active = row.any { it.id == focusedId }
+                        val bg by animateColorAsState(if (active) Color.White.copy(alpha = 0.07f) else Color.Transparent, tween(250), label = "row")
+                        val border by animateColorAsState(if (active) Color.White.copy(alpha = 0.10f) else Color.Transparent, tween(250), label = "rowBorder")
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(30.dp))
+                                .background(bg)
+                                .border(BorderStroke(1.dp, border), RoundedCornerShape(30.dp))
+                                .padding(horizontal = 18.dp, vertical = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(28.dp),
+                        ) {
+                            row.forEach { item ->
+                                key(item.id) {
+                                    TvTile(
+                                        item = item,
+                                        look = look,
+                                        moving = movingId == item.id,
+                                        modifier = Modifier.weight(1f),
+                                        focusRequester = requester(item.id),
+                                        onFocused = { focusedId = item.id },
+                                        onClick = { onLaunch(item) },
+                                        onStartMove = { movingId = item.id },
+                                        onMove = { d -> move(item.id, d) },
+                                        onMoveRows = { r -> move(item.id, r * cols) },
+                                        onStopMove = { movingId = null },
+                                    )
+                                }
+                            }
+                            // leere Plätze in der letzten Reihe auffüllen
+                            repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
                     }
                 }
             }
+        }
+
+        if (movingId != null) {
+            Text(
+                "◀ ▲ ▼ ▶  verschieben      OK  ablegen",
+                color = Color.White.copy(alpha = 0.9f), fontSize = 18.sp,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 14.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.Black.copy(alpha = 0.5f))
+                    .padding(horizontal = 22.dp, vertical = 8.dp),
+            )
         }
     }
 }
 
 @Composable
-private fun TvBackground(look: Look) {
+private fun TvBackground(look: Look, glow: Color) {
     when (look.bgMode) {
-        "system" -> Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f + look.bgDim)))
+        "system" -> Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.25f + look.bgDim)))
         "image" -> {
             val bmp = remember(look.bgImage) { Images.load(look.bgImage) }
-            Box(Modifier.fillMaxSize().background(Color(0xFF0E0F13)))
+            Box(Modifier.fillMaxSize().background(Color(0xFF0B0C10)))
             if (bmp != null) Image(bmp, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f + look.bgDim)))
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.30f + look.bgDim)))
         }
-        else -> {
-            val base = Color(look.bgColor)
-            Box(
-                Modifier.fillMaxSize().background(
-                    Brush.verticalGradient(listOf(lerp(base, Color.White, 0.06f), lerp(base, Color.Black, 0.35f)))
-                )
-            )
-        }
+        else -> Box(Modifier.fillMaxSize().background(lerp(Color(look.bgColor), Color.Black, 0.35f)))
     }
-}
-
-/** Großer Bereich oben: Banner bzw. Farbfläche der gewählten App, unten weich ausgeblendet. */
-@Composable
-private fun TopShelf(item: HomeItem, look: Look) {
-    val ctx = LocalContext.current
-    val accent = rememberAccent(item) ?: Color(0xFF3A4A63)
-    val hero by produceState<ImageBitmap?>(null, item.id, item.iconMode, item.imagePath) {
-        value = withContext(Dispatchers.IO) { heroImage(ctx, item) }
-    }
-    Box(Modifier.fillMaxSize()) {
-        val h = hero
-        if (h != null) {
-            Image(h, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        } else {
-            Box(
-                Modifier.fillMaxSize().background(
-                    Brush.linearGradient(listOf(lerp(accent, Color.White, 0.12f), lerp(accent, Color.Black, 0.55f)))
-                )
-            )
-        }
-        // Ausblenden nach unten in den Hintergrund
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(
-                    0f to Color.Black.copy(alpha = 0.10f),
-                    0.55f to Color.Black.copy(alpha = 0.25f),
-                    1f to bottomColor(look),
-                )
+    // Farbiges Leuchten der gewählten App
+    Box(
+        Modifier.fillMaxSize().background(
+            Brush.radialGradient(
+                colors = listOf(lerp(glow, Color.Black, 0.35f).copy(alpha = 0.85f), Color.Transparent),
+                center = Offset(520f, 360f),
+                radius = 1100f,
             )
         )
-        Row(
-            Modifier.align(Alignment.BottomStart).padding(start = 56.dp, bottom = 20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ItemIcon(item, 72.dp)
-            Spacer(Modifier.width(20.dp))
-            Text(
-                item.label,
-                style = TextStyle(
-                    fontSize = 40.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
-                    shadow = Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 12f),
-                ),
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
+    )
+    // Abdunkeln nach rechts unten für Ruhe und Lesbarkeit
+    Box(
+        Modifier.fillMaxSize().background(
+            Brush.linearGradient(
+                listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)),
+                start = Offset(0f, 0f), end = Offset(2400f, 1400f),
             )
-        }
-    }
+        )
+    )
 }
 
-private fun bottomColor(look: Look): Color = when (look.bgMode) {
-    "color" -> lerp(Color(look.bgColor), Color.Black, 0.2f)
-    else -> Color.Black.copy(alpha = 0.55f)
-}
-
-/** Großes Bild für das Top Shelf: TV-Banner der App, sonst eigenes Bild des Eintrags. */
-private fun heroImage(ctx: android.content.Context, item: HomeItem): ImageBitmap? = when {
-    item.iconMode == IconMode.IMAGE -> Images.load(item.imagePath)
-    item.iconMode == IconMode.DEFAULT -> {
-        val pkg = Apps.iconPackage(ctx, item)
-        if (pkg.isBlank()) null else Apps.banner(ctx, pkg, if (item.type == ItemType.APP) item.className else "")
-    }
-    else -> null
-}
+// ---------------------------------------------------------------------------------------------
+// Statusleiste
+// ---------------------------------------------------------------------------------------------
 
 @Composable
-private fun TvTile(
-    item: HomeItem,
-    look: Look,
-    modifier: Modifier,
-    onFocused: () -> Unit,
-    onClick: () -> Unit,
-) {
+private fun StatusBar(look: Look, onOpenVela: () -> Unit) {
     val ctx = LocalContext.current
-    val interaction = remember { MutableInteractionSource() }
-    val isFocused by interaction.collectIsFocusedAsState()
-    val scale by animateFloatAsState(if (isFocused) 1.12f else 1f, tween(180), label = "lift")
-    val elevation by animateDpAsState(if (isFocused) 24.dp else 4.dp, tween(180), label = "shadow")
-    val accent = rememberAccent(item) ?: Color(0xFF4A5568)
-
-    val banner by produceState<ImageBitmap?>(null, item.id, item.iconMode) {
-        value = if (item.iconMode == IconMode.DEFAULT && item.type == ItemType.APP) {
-            withContext(Dispatchers.IO) { Apps.banner(ctx, item.packageName, item.className) }
-        } else null
-    }
-
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Surface(
-            onClick = onClick,
-            modifier = modifier
-                .fillMaxWidth()
-                .aspectRatio(16f / 9f)
-                .onFocusChanged { if (it.isFocused) onFocused() }
-                .scale(scale)
-                .shadow(elevation, RoundedCornerShape(16.dp), clip = false),
-            shape = RoundedCornerShape(16.dp),
-            color = Color.Transparent,
-            interactionSource = interaction,
-        ) {
-            Box(Modifier.fillMaxSize()) {
-                val b = banner
-                if (b != null) {
-                    Image(b, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                } else {
-                    val bg = when (look.tileStyle) {
-                        "light" -> Brush.verticalGradient(listOf(Color(0xFFF7F8FA), Color(0xFFDDE2E8)))
-                        "glass" -> Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.10f)))
-                        else -> Brush.linearGradient(listOf(lerp(accent, Color.White, 0.18f), lerp(accent, Color.Black, 0.30f)))
-                    }
-                    Box(Modifier.fillMaxSize().background(bg), contentAlignment = Alignment.Center) {
-                        ItemIcon(item, 64.dp * look.iconScale)
-                    }
-                }
-                // Glanzlicht wie bei tvOS, nur auf der gewählten Kachel
-                if (isFocused) {
-                    Box(
-                        Modifier.fillMaxSize().background(
-                            Brush.linearGradient(
-                                0f to Color.White.copy(alpha = 0.22f),
-                                0.45f to Color.Transparent,
-                            )
-                        )
-                    )
-                }
-            }
-        }
-        if (look.showLabels || isFocused) {
-            Spacer(Modifier.height(if (isFocused) 16.dp else 10.dp))
-            Text(
-                item.label,
-                style = TextStyle(
-                    fontSize = (20f * look.textScale).sp,
-                    fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Normal,
-                    color = Color.White.copy(alpha = if (isFocused) 1f else 0.72f),
-                    textAlign = TextAlign.Center,
-                    shadow = Shadow(Color.Black.copy(alpha = 0.5f), blurRadius = 6f),
-                ),
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-/** Uhr oben rechts – fokussierbar; OK 3 Sekunden halten öffnet die Einstellungen. */
-@Composable
-private fun TvClock(look: Look, onOpenSettings: () -> Unit, modifier: Modifier) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -321,62 +296,255 @@ private fun TvClock(look: Look, onOpenSettings: () -> Unit, modifier: Modifier) 
             delay(1000L - now % 1000L)
         }
     }
-    val scope = rememberCoroutineScope()
-    val hold = remember { Animatable(0f) }
-    val job = remember { arrayOfNulls<Job>(1) }
-    val interaction = remember { MutableInteractionSource() }
-    val focused by interaction.collectIsFocusedAsState()
-    val shadow = Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 10f)
+    val net by produceState(TvSystem.network(ctx), now / 10_000) { value = TvSystem.network(ctx) }
+    val inputs = remember { TvSystem.inputs(ctx) }
+    var showInputs by remember { mutableStateOf(false) }
+    val hour = Calendar.getInstance().apply { timeInMillis = now }.get(Calendar.HOUR_OF_DAY)
 
-    Box(
-        modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(if (focused) Color.White.copy(alpha = 0.16f) else Color.Transparent)
-            .onPreviewKeyEvent { e ->
-                if (e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter) {
-                    if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) {
-                        job[0]?.cancel()
-                        job[0] = scope.launch {
-                            hold.snapTo(0f)
-                            hold.animateTo(1f, tween(3000, easing = LinearEasing))
-                            onOpenSettings()
-                        }
-                    }
-                    if (e.type == KeyEventType.KeyUp) {
-                        job[0]?.cancel()
-                        scope.launch { hold.snapTo(0f) }
-                    }
-                    true
-                } else false
-            }
-            .focusable(interactionSource = interaction)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+    Row(
+        Modifier.fillMaxWidth().padding(start = 64.dp, end = 56.dp, top = 30.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (hold.value > 0.05f) {
-                CircularProgressIndicator(progress = { hold.value }, modifier = Modifier.size(28.dp), color = Color.White, strokeWidth = 3.dp)
-                Spacer(Modifier.width(12.dp))
-            }
-            Column(horizontalAlignment = Alignment.End) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                TvSystem.greeting(hour),
+                style = TextStyle(fontSize = 14.sp, color = White60, letterSpacing = 2.5.sp, fontWeight = FontWeight.Medium),
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 if (look.showClock) {
                     Text(
                         SimpleDateFormat("HH:mm", Locale.GERMAN).format(Date(now)),
-                        style = TextStyle(fontSize = 40.sp, fontWeight = FontWeight.Medium, color = Color.White, shadow = shadow),
+                        style = TextStyle(fontSize = 60.sp, fontWeight = FontWeight.Light, color = Color.White, letterSpacing = (-1).sp),
                     )
+                }
+                if (look.showClock && look.showDate) {
+                    Spacer(Modifier.width(22.dp))
+                    Box(Modifier.width(1.dp).height(34.dp).background(Color.White.copy(alpha = 0.25f)))
+                    Spacer(Modifier.width(22.dp))
                 }
                 if (look.showDate) {
                     Text(
-                        SimpleDateFormat("EEEE, d. MMMM", Locale.GERMAN).format(Date(now)),
-                        style = TextStyle(fontSize = 18.sp, color = Color.White.copy(alpha = 0.85f), shadow = shadow),
-                    )
-                }
-                if (focused) {
-                    Text(
-                        "OK 3 Sek. halten: Einstellungen",
-                        style = TextStyle(fontSize = 14.sp, color = Color.White.copy(alpha = 0.75f), shadow = shadow),
+                        SimpleDateFormat("EEEE  d. MMMM", Locale.GERMAN).format(Date(now)).uppercase(Locale.GERMAN),
+                        style = TextStyle(fontSize = 17.sp, color = White60, letterSpacing = 2.sp, fontWeight = FontWeight.Medium),
                     )
                 }
             }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (inputs.isNotEmpty()) {
+                Pill(Icons.Filled.Input, "Eingänge") {
+                    if (inputs.size == 1) TvSystem.openInput(ctx, inputs.first()) else showInputs = true
+                }
+            }
+            Pill(
+                when (net) {
+                    NetState.ETHERNET -> Icons.Filled.Cable
+                    NetState.WIFI -> Icons.Filled.Wifi
+                    NetState.OFFLINE -> Icons.Filled.WifiOff
+                },
+                when (net) {
+                    NetState.ETHERNET -> "Ethernet"
+                    NetState.WIFI -> "WLAN"
+                    NetState.OFFLINE -> "Offline"
+                },
+            ) { TvSystem.openNetworkSettings(ctx) }
+            Pill(Icons.Filled.Settings, "Einstellungen") { TvSystem.openSystemSettings(ctx) }
+            Pill(Icons.Filled.Dashboard, null, onClick = onOpenVela)
+        }
+    }
+
+    if (showInputs) {
+        InputsDialog(inputs, onDismiss = { showInputs = false }) { input ->
+            showInputs = false
+            if (!TvSystem.openInput(ctx, input)) Toast.makeText(ctx, "Eingang konnte nicht geöffnet werden", Toast.LENGTH_SHORT).show()
+        }
+    }
+}
+
+/** Runde Schaltfläche der Statusleiste; gewählt wird sie hell wie bei tvOS. */
+@Composable
+private fun Pill(icon: ImageVector, label: String?, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val scale by animateFloatAsState(if (focused) 1.08f else 1f, tween(160), label = "pill")
+    val bg by animateColorAsState(if (focused) Color.White else Color.White.copy(alpha = 0.10f), tween(160), label = "pillBg")
+    val fg = if (focused) Color(0xFF111111) else Color.White
+    Surface(
+        onClick = onClick,
+        modifier = modifier.scale(scale),
+        shape = RoundedCornerShape(50),
+        color = bg,
+        border = BorderStroke(1.dp, Color.White.copy(alpha = if (focused) 0f else 0.14f)),
+        interactionSource = interaction,
+    ) {
+        Row(
+            Modifier.padding(horizontal = if (label == null) 16.dp else 22.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, contentDescription = label ?: "Vela anpassen", tint = fg, modifier = Modifier.size(22.dp))
+            if (label != null) {
+                Spacer(Modifier.width(10.dp))
+                Text(label, color = fg, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun InputsDialog(inputs: List<TvInput>, onDismiss: () -> Unit, onPick: (TvInput) -> Unit) {
+    Dialog(onDismissRequest = onDismiss) {
+        val first = remember { FocusRequester() }
+        Column(
+            Modifier
+                .clip(RoundedCornerShape(28.dp))
+                .background(Color(0xFF1C1E24))
+                .padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Eingang wählen", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+            inputs.forEachIndexed { i, input ->
+                Pill(
+                    Icons.Filled.Input, input.label,
+                    modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
+                ) { onPick(input) }
+            }
+        }
+        LaunchedEffect(Unit) {
+            delay(100)
+            runCatching { first.requestFocus() }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Kacheln
+// ---------------------------------------------------------------------------------------------
+
+private fun isOk(e: KeyEvent) = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
+
+@Composable
+private fun TvTile(
+    item: HomeItem,
+    look: Look,
+    moving: Boolean,
+    modifier: Modifier,
+    focusRequester: FocusRequester,
+    onFocused: () -> Unit,
+    onClick: () -> Unit,
+    onStartMove: () -> Unit,
+    onMove: (Int) -> Unit,
+    onMoveRows: (Int) -> Unit,
+    onStopMove: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val interaction = remember { MutableInteractionSource() }
+    val isFocused by interaction.collectIsFocusedAsState()
+    val scale by animateFloatAsState(if (isFocused || moving) 1.10f else 1f, tween(200), label = "lift")
+    val elevation by animateDpAsState(if (isFocused) 26.dp else 2.dp, tween(200), label = "shadow")
+    val accent = rememberAccent(item) ?: Color(0xFF4A5568)
+
+    // Wackeln beim Verschieben (wie das Neuordnen auf Apple TV)
+    val wiggle = rememberInfiniteTransition(label = "wiggle")
+    val angle by wiggle.animateFloat(-1.6f, 1.6f, infiniteRepeatable(tween(130), RepeatMode.Reverse), label = "angle")
+
+    // Langes OK: nach 650 ms Verschiebemodus, sonst normaler Klick beim Loslassen
+    val press = remember { arrayOfNulls<Job>(1) }
+    var longFired by remember { mutableStateOf(false) }
+
+    val banner by produceState<ImageBitmap?>(null, item.id, item.iconMode) {
+        value = if (item.iconMode == IconMode.DEFAULT && item.type == ItemType.APP) {
+            withContext(Dispatchers.IO) { Apps.banner(ctx, item.packageName, item.className) }
+        } else null
+    }
+
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .focusRequester(focusRequester)
+                .onFocusChanged { if (it.isFocused) onFocused() }
+                .onPreviewKeyEvent { e ->
+                    if (moving) {
+                        if (e.type == KeyEventType.KeyDown) {
+                            when (e.key) {
+                                Key.DirectionLeft -> onMove(-1)
+                                Key.DirectionRight -> onMove(1)
+                                Key.DirectionUp -> onMoveRows(-1)
+                                Key.DirectionDown -> onMoveRows(1)
+                                else -> {}
+                            }
+                        }
+                        // Das Loslassen direkt nach dem langen Drücken legt noch nicht ab
+                        if (e.type == KeyEventType.KeyUp && (isOk(e) || e.key == Key.Back)) {
+                            if (longFired && isOk(e)) longFired = false else onStopMove()
+                        }
+                        return@onPreviewKeyEvent true
+                    }
+                    if (!isOk(e)) return@onPreviewKeyEvent false
+                    if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) {
+                        longFired = false
+                        press[0]?.cancel()
+                        press[0] = scope.launch {
+                            delay(650)
+                            longFired = true
+                            onStartMove()
+                        }
+                    }
+                    if (e.type == KeyEventType.KeyUp) {
+                        press[0]?.cancel()
+                        if (!longFired) onClick()
+                    }
+                    true
+                }
+                .scale(scale)
+                .rotate(if (moving) angle else 0f)
+                .shadow(elevation, RoundedCornerShape(18.dp), clip = false)
+                .clip(RoundedCornerShape(18.dp))
+                .border(
+                    BorderStroke(
+                        if (isFocused || moving) 2.dp else 0.dp,
+                        if (moving) Color(0xFFFFC857) else Color.White.copy(alpha = 0.9f),
+                    ),
+                    RoundedCornerShape(18.dp),
+                )
+                .focusable(interactionSource = interaction),
+        ) {
+            val b = banner
+            if (b != null) {
+                Image(b, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            } else {
+                val bg = when (look.tileStyle) {
+                    "light" -> Brush.verticalGradient(listOf(Color(0xFFF7F8FA), Color(0xFFE2E6EB)))
+                    "glass" -> Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.20f), Color.White.copy(alpha = 0.08f)))
+                    else -> Brush.linearGradient(listOf(lerp(accent, Color.White, 0.16f), lerp(accent, Color.Black, 0.28f)))
+                }
+                Box(Modifier.fillMaxSize().background(bg), contentAlignment = Alignment.Center) {
+                    ItemIcon(item, 60.dp * look.iconScale)
+                }
+            }
+            // Glanzlicht oben links, nur auf der gewählten Kachel
+            if (isFocused) {
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.linearGradient(0f to Color.White.copy(alpha = 0.20f), 0.5f to Color.Transparent)
+                    )
+                )
+            }
+        }
+        if (look.showLabels) {
+            Spacer(Modifier.height(if (isFocused) 14.dp else 8.dp))
+            Text(
+                item.label,
+                style = TextStyle(
+                    fontSize = (17f * look.textScale).sp,
+                    fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Normal,
+                    color = Color.White.copy(alpha = if (isFocused) 1f else 0.6f),
+                    shadow = Shadow(Color.Black.copy(alpha = 0.5f), blurRadius = 6f),
+                ),
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

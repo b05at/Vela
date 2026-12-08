@@ -228,7 +228,7 @@ private fun MainSettings(
                     }
                 }) { Text(if (isDefault) "Startbildschirm-App ändern" else "Als Startbildschirm festlegen") }
                 Text(
-                    (if (BuildConfig.IS_TV) "Einstellungen später öffnen: am Startbildschirm nach oben zur Uhr gehen und OK 3 Sekunden halten " else "Einstellungen später öffnen: am Startbildschirm die Uhr 3 Sekunden gedrückt halten ") +
+                    (if (BuildConfig.IS_TV) "Einstellungen später öffnen: am Startbildschirm oben rechts das Vela-Symbol wählen. Apps verschieben: OK auf einer Kachel lange drücken. " else "Einstellungen später öffnen: am Startbildschirm die Uhr 3 Sekunden gedrückt halten ") +
                         "oder die App „Vela Einstellungen“ starten.",
                     fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

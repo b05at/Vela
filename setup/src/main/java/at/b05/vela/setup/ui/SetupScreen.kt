@@ -21,6 +21,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -73,12 +74,13 @@ fun Step(no: Int, title: String, done: Boolean = false, content: @Composable Col
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SetupScreen(state: SetupState, onConfigure: () -> Unit) {
+fun SetupScreen(state: SetupState, onConfigure: () -> Unit, onDebloat: () -> Unit) {
     DisposableEffect(Unit) {
         state.startDiscovery()
         onDispose { state.stopDiscovery() }
     }
     var confirmDisable by remember { mutableStateOf(false) }
+    var includeSetup by remember { mutableStateOf(false) }
     var showHelp by remember { mutableStateOf(false) }
     var showLog by remember { mutableStateOf(false) }
     val st = state.status
@@ -236,6 +238,7 @@ fun SetupScreen(state: SetupState, onConfigure: () -> Unit) {
                 Step(4, "System-Startbildschirm abschalten", done = stock.isNotEmpty() && stock.all { it.disabled }) {
                     Text(
                         "Wie bei „cleanyourtv“: Der Google-Startbildschirm wird deaktiviert (nicht gelöscht). " +
+                            "Hinweis: Die YouTube-Taste der Fernbedienung tut danach auf manchen Geräten nichts mehr. " +
                             "Dann gibt es keine Werbung und kein Aufblitzen mehr – die Home-Taste führt direkt zu Vela. Jederzeit umkehrbar.",
                         fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -246,20 +249,50 @@ fun SetupScreen(state: SetupState, onConfigure: () -> Unit) {
                             Text(if (l.disabled) "aus" else "an", color = if (l.disabled) Ok else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
                         }
                     }
+                    val sw = st?.setupwraith
+                    if (sw != null && sw.installed) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(sw.label, modifier = Modifier.weight(1f))
+                            Text(if (sw.disabled) "aus" else "an", color = if (sw.disabled) Ok else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
+                        }
+                        if (!sw.disabled) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = includeSetup, onCheckedChange = { includeSetup = it })
+                                Text("Auch „Google TV Einrichtung“ abschalten", modifier = Modifier.weight(1f))
+                            }
+                            Text(
+                                "Nur nötig, wenn die Home-Taste sonst bei der Einrichtung landet (Vela Setup sagt es dir). " +
+                                    "Achtung: Danach funktioniert Casten vom Handy auf diesen Fernseher nach einem Neustart nicht mehr. " +
+                                    "Vela Setup prüft vorher, dass das WLAN nicht verloren geht.",
+                                fontSize = 13.sp, color = Color(0xFF6D3B00),
+                            )
+                        }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = { confirmDisable = true },
-                            enabled = !busy && st?.velaVersion != null && stock.any { !it.disabled },
+                            enabled = !busy && st?.velaVersion != null &&
+                                (stock.any { !it.disabled } || (includeSetup && sw?.installed == true && !sw.disabled)),
                         ) { Text("Abschalten") }
                         OutlinedButton(
                             onClick = { state.run("Wiederherstellen") { withContext(Dispatchers.IO) { state.ops.restoreStockLaunchers() } } },
-                            enabled = !busy && stock.any { it.disabled },
+                            enabled = !busy && (stock.any { it.disabled } || sw?.disabled == true),
                         ) { Text("Wiederherstellen") }
                     }
                 }
 
-                // ---------- 5. Konfigurieren ----------
-                Step(5, "Launcher einrichten") {
+                // ---------- 5. Debloat ----------
+                Step(5, "Debloat") {
+                    Text(
+                        "Unnötige Apps, Werbe- und Tracking-Dienste am Fernseher abschalten – mit den getesteten Listen " +
+                            "von cleanyourtv für über 500 Modelle. Nichts wird gelöscht, alles lässt sich wieder einschalten.",
+                        fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Button(onClick = onDebloat, enabled = !busy) { Text("Liste öffnen") }
+                }
+
+                // ---------- 6. Konfigurieren ----------
+                Step(6, "Launcher einrichten") {
                     Text("Apps, Reihenfolge, Spalten, Kachelstil und Hintergrund bequem am Handy wählen und auf den Fernseher übertragen.")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = onConfigure, enabled = !busy && st?.velaVersion != null) { Text("Einrichten") }
@@ -293,7 +326,7 @@ fun SetupScreen(state: SetupState, onConfigure: () -> Unit) {
                 TextButton(onClick = {
                     confirmDisable = false
                     state.run("System-Startbildschirm abschalten") {
-                        val changed = withContext(Dispatchers.IO) { state.ops.disableStockLaunchers() }
+                        val changed = withContext(Dispatchers.IO) { state.ops.disableStockLaunchers(includeSetup) }
                         "deaktiviert: " + changed.joinToString().ifBlank { "nichts zu tun" }
                     }
                 }) { Text("Abschalten") }
