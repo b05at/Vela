@@ -18,13 +18,24 @@ Einfacher, seniorentauglicher Android-Startbildschirm (Launcher) mit großen Sym
 - Zurück-Taste und Doppeltippen werden am Startbildschirm abgefangen
 - **Updates direkt in der App** über GitHub-Releases
 
+## Vela Setup (Handy-App)
+
+`Vela-Setup-x.apk` aufs Handy installieren. Die App verbindet sich über **Android-Debugging im WLAN** mit dem Fernseher (wie `adb`, nur ohne PC) und kann:
+
+- Fernseher im WLAN finden (Kabelloses Debugging), koppeln (6-stelliger Code) oder per IP:5555 verbinden
+- **Vela TV installieren/aktualisieren** (neueste Release-APK direkt von GitHub)
+- Vela als **Standard-Startbildschirm** festlegen und den **Home-Tasten-Dienst** ohne Fummeln einschalten (inkl. Selbstreparatur nach Updates)
+- Den **System-Startbildschirm deaktivieren** – wie [cleanyourtv](https://github.com/gathin23/cleanyourtv) per `pm disable-user`, nie deinstalliert, mit automatischer Rücknahme falls die Home-Taste danach nicht bei Vela landet, und **Wiederherstellen** per Knopf
+- Den **Launcher einrichten**: Apps (mit Symbolen vom TV), Reihenfolge, Spalten, Kachelstil, Schrift, Uhr, Hintergrund – und mit einem Tipp auf den Fernseher übertragen
+
 ## Android TV
 
 Eigene APK `Vela-TV-x.apk` (App-ID `at.b05.vela.tv`), parallel zur Handy-Version installierbar:
 
-- Bedienung mit der Fernbedienung (D-Pad), fokussierte Kachel wird vergrößert und umrandet
+- **Apple-TV-Stil**: großes „Top Shelf“ mit der gewählten App, ruhige 16:9-Kacheln, die sich beim Auswählen anheben, dunkler Hintergrund, Uhr oben rechts
+- Bedienung mit der Fernbedienung (D-Pad)
 - Apps mit TV-Banner werden im Banner-Format gezeigt
-- Einstellungen: nach oben zur Uhr gehen und **OK 3 Sekunden halten** – oder „Vela TV Einstellungen“ in der App-Liste
+- Einstellungen: nach oben zur Uhr gehen und **OK 3 Sekunden halten** – oder bequem mit **Vela Setup** am Handy
 - **Home-Taste übernehmen** (wie Projectivy): In den Einstellungen unter *Home-Taste* die Bedienungshilfe „Vela TV – Home-Taste“ einschalten. Sobald der Google-TV-Startbildschirm erscheint (Home-Taste, Zurück aus einer App, Einschalten), holt Vela sich nach vorne. Google TV bleibt installiert; abschalten jederzeit über den Schalter oder die Bedienungshilfen.
 - Lässt sich die Bedienungshilfe nicht einschalten (gesperrte Einstellungen bei installierten APKs), per ADB:
   ```
