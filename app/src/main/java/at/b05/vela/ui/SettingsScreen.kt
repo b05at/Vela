@@ -76,6 +76,7 @@ import at.b05.vela.data.Images
 import at.b05.vela.data.ItemType
 import at.b05.vela.data.Links
 import at.b05.vela.data.Store
+import at.b05.vela.update.AutoUpdate
 import at.b05.vela.update.UpdateInfo
 import at.b05.vela.update.Updater
 import kotlinx.coroutines.Dispatchers
@@ -385,6 +386,20 @@ private fun MainSettings(
             // ---- Updates ----
             Section("Updates") {
                 Text("Installierte Version: ${BuildConfig.VERSION_NAME}")
+                var auto by remember { mutableStateOf(AutoUpdate.isEnabled(ctx)) }
+                SwitchRow("Täglich automatisch aktualisieren", auto) { v ->
+                    auto = v
+                    AutoUpdate.setEnabled(ctx, v)
+                }
+                AutoUpdate.lastMessage?.let { Text(it, fontSize = 14.sp, color = MaterialTheme.colorScheme.error) }
+                // Will Android eine Bestätigung, sofort anzeigen
+                val confirm = AutoUpdate.pendingConfirm
+                LaunchedEffect(confirm) {
+                    if (confirm != null) {
+                        runCatching { ctx.startActivity(confirm) }
+                        AutoUpdate.pendingConfirm = null
+                    }
+                }
                 updateMsg?.let { Text(it, fontSize = 14.sp) }
                 progress?.let { LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth()) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -400,7 +415,9 @@ private fun MainSettings(
                                         progress = 0f
                                         val f = updater.download(info) { p -> progress = p }
                                         progress = null
-                                        updater.install(f)
+                                        // über den PackageInstaller: danach kann Vela sich ohne Rückfrage selbst aktualisieren
+                                        runCatching { withContext(Dispatchers.IO) { AutoUpdate.installSession(ctx, f, info.version) } }
+                                            .onFailure { updater.install(f) }
                                     } catch (e: Exception) {
                                         progress = null
                                         updateMsg = "Download fehlgeschlagen: ${e.message}"

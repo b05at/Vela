@@ -11,6 +11,7 @@ class VelaApp : Application() {
         super.onCreate()
         instance = this
         store = Store(this)
+        runCatching { at.b05.vela.update.AutoUpdate.schedule(this) }
     }
 
     companion object {

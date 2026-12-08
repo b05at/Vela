@@ -38,6 +38,7 @@ Eigene APK `Vela-TV-x.apk` (App-ID `at.b05.vela.tv`), parallel zur Handy-Version
 - **Apple-TV-Stil**: großes „Top Shelf“ mit der gewählten App, ruhige 16:9-Kacheln, die sich beim Auswählen anheben, dunkler Hintergrund, Uhr oben rechts
 - **Statusleiste** wie im Vorbild: Begrüßung, große Uhr, Datum; rechts Eingänge (falls vorhanden), Netzwerk, Einstellungen und das Vela-Symbol für die Launcher-Einstellungen
 - Farbiges Leuchten passend zur gewählten App, großer App-Name, aktive Reihe in einer Glasfläche
+- **Automatische Updates**: Vela prüft täglich GitHub, lädt neue Versionen und spielt sie selbst ein (ab Android 12 nach dem ersten Mal ohne Rückfrage; sonst erscheint „Update installieren“ in der Statusleiste). Abschaltbar in den Einstellungen.
 - **Schlaf-Timer** in der Statusleiste: 30 / 60 / 90 Minuten oder 2 Stunden, danach geht der Fernseher in Standby (eine Minute vorher kommt ein Hinweis; braucht den Home-Tasten-Dienst)
 - **Apps verschieben**: OK auf einer Kachel lange drücken → Kachel wackelt → mit den Pfeiltasten verschieben → OK legt ab
 - Bedienung mit der Fernbedienung (D-Pad)

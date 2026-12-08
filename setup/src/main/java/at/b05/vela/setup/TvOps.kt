@@ -138,6 +138,8 @@ class TvOps(private val adb: AdbManager) {
         log.appendLine(sh("cmd package set-home-activity --user 0 $VELA_HOME"))
         log.appendLine(sh("cmd role add-role-holder --user 0 android.app.role.HOME $VELA_PKG 2>&1"))
         log.appendLine(sh("pm grant $VELA_PKG android.permission.WRITE_SECURE_SETTINGS 2>&1"))
+        // Vela darf sich selbst aktualisieren (tägliches Auto-Update ohne Vela Setup)
+        log.appendLine(sh("appops set $VELA_PKG REQUEST_INSTALL_PACKAGES allow 2>&1"))
         return log.toString().trim()
     }
 

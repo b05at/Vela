@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Input
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.Icon
@@ -91,6 +92,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import at.b05.vela.HomeOverrideService
+import at.b05.vela.update.AutoUpdate
 import at.b05.vela.data.Apps
 import at.b05.vela.data.HomeItem
 import at.b05.vela.data.IconMode
@@ -354,6 +356,12 @@ private fun StatusBar(look: Look, onOpenVela: () -> Unit) {
                     NetState.OFFLINE -> "Offline"
                 },
             ) { TvSystem.openNetworkSettings(ctx) }
+            AutoUpdate.pendingConfirm?.let { confirm ->
+                Pill(Icons.Filled.SystemUpdate, "Update installieren") {
+                    runCatching { ctx.startActivity(confirm) }
+                    AutoUpdate.pendingConfirm = null
+                }
+            }
             Pill(Icons.Filled.Bedtime, if (sleepMin > 0) "Aus in $sleepMin min" else "Schlaf-Timer") { showSleep = true }
             Pill(Icons.Filled.Settings, "Einstellungen") { TvSystem.openSystemSettings(ctx) }
             Pill(Icons.Filled.Dashboard, null, onClick = onOpenVela)
