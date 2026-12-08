@@ -86,6 +86,23 @@ class HomeOverrideService : AccessibilityService() {
             return enabled.split(':').any { ComponentName.unflattenFromString(it) == me }
         }
 
+        /**
+         * Selbstreparatur: Hat „Vela Setup“ per ADB die Berechtigung WRITE_SECURE_SETTINGS erteilt,
+         * schaltet Vela den Home-Tasten-Dienst selbst wieder ein (z. B. nach einem Google-TV-Update).
+         */
+        fun ensureEnabled(ctx: Context) {
+            if (!isOverrideOn(ctx) || isServiceEnabled(ctx)) return
+            if (ctx.checkSelfPermission("android.permission.WRITE_SECURE_SETTINGS") != PackageManager.PERMISSION_GRANTED) return
+            runCatching {
+                val cr = ctx.contentResolver
+                val me = component(ctx).flattenToString()
+                val current = Settings.Secure.getString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
+                val list = current.split(':').filter { it.isNotBlank() && it != me } + me
+                Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, list.joinToString(":"))
+                Settings.Secure.putString(cr, Settings.Secure.ACCESSIBILITY_ENABLED, "1")
+            }
+        }
+
         /** ADB-Befehle, falls sich die Bedienungshilfe am Gerät nicht einschalten lässt (gesperrte Einstellungen). */
         fun adbCommands(ctx: Context): String {
             val c = component(ctx).flattenToString()

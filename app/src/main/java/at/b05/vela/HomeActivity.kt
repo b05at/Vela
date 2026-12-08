@@ -16,6 +16,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import at.b05.vela.data.Apps
 import at.b05.vela.data.HomeItem
 import at.b05.vela.ui.HomeScreen
+import at.b05.vela.ui.TvHomeScreen
 import at.b05.vela.ui.VelaTheme
 import at.b05.vela.ui.isDarkBackground
 
@@ -47,13 +48,22 @@ class HomeActivity : ComponentActivity() {
                         navigationBarStyle = if (dark) SystemBarStyle.dark(transparent) else SystemBarStyle.light(transparent, transparent),
                     )
                 }
-                HomeScreen(
-                    store = store,
-                    refreshKey = refresh.intValue,
-                    tv = BuildConfig.IS_TV,
-                    onOpenSettings = { openSettings() },
-                    onLaunch = { launch(it) },
-                )
+                if (BuildConfig.IS_TV) {
+                    TvHomeScreen(
+                        store = store,
+                        refreshKey = refresh.intValue,
+                        onOpenSettings = { openSettings() },
+                        onLaunch = { launch(it) },
+                    )
+                } else {
+                    HomeScreen(
+                        store = store,
+                        refreshKey = refresh.intValue,
+                        tv = false,
+                        onOpenSettings = { openSettings() },
+                        onLaunch = { launch(it) },
+                    )
+                }
             }
         }
     }
@@ -62,6 +72,7 @@ class HomeActivity : ComponentActivity() {
         super.onResume()
         Apps.clearIconCache()
         refresh.intValue++
+        if (BuildConfig.IS_TV) HomeOverrideService.ensureEnabled(this)
     }
 
     /** Systemhintergrund: Fenster durchsichtig machen, damit Android das Hintergrundbild darunter zeichnet. */

@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Wird von „Vela Setup“ per ADB erteilt: Home-Tasten-Dienst selbst wieder einschalten -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
 
     <!-- Android TV: Fernbedienung statt Touch -->
     <uses-feature android:name="android.software.leanback" android:required="false" />

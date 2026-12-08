@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Fernseher -->
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M30,36 h48 a4,4 0 0 1 4,4 v28 a4,4 0 0 1 -4,4 h-48 a4,4 0 0 1 -4,-4 v-28 a4,4 0 0 1 4,-4 z" />
+    <path android:fillColor="#FF161A22"
+        android:pathData="M33,40 h42 v26 h-42 z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M46,74 h16 v3 h-16 z" />
+    <!-- Kacheln -->
+    <path android:fillColor="#FF4F8CFF" android:pathData="M37,44 h10 v7 h-10 z M49,44 h10 v7 h-10 z M61,44 h10 v7 h-10 z" />
+    <path android:fillColor="#FF9AB8FF" android:pathData="M37,54 h10 v7 h-10 z M49,54 h10 v7 h-10 z M61,54 h10 v7 h-10 z" />
+</vector>

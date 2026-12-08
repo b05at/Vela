@@ -43,6 +43,13 @@ class Store(private val context: Context) {
         sp.edit().putString("look", new.toJson().toString()).apply()
     }
 
+    /** Komplette Liste ersetzen (Konfiguration vom Handy). Bilder entfernter Einträge werden gelöscht. */
+    fun replaceItems(list: List<HomeItem>) {
+        val keep = list.map { it.imagePath }.toSet()
+        items.filter { it.imagePath.isNotBlank() && it.imagePath !in keep }.forEach { File(it.imagePath).delete() }
+        saveItems(list)
+    }
+
     fun upsert(item: HomeItem) {
         val list = items.toMutableList()
         val idx = list.indexOfFirst { it.id == item.id }
@@ -86,9 +93,19 @@ class Store(private val context: Context) {
 
     /** Beim allerersten Start: Telefon, Nachrichten, Kamera und Galerie vorbelegen, falls vorhanden. */
     fun seedIfFirstRun(ctx: Context) {
+        // Vela TV im Apple-TV-Stil: dunkler Hintergrund, 5 Spalten (einmalig, auch für bestehende Installationen)
+        if (at.b05.vela.BuildConfig.IS_TV && !sp.getBoolean("tv_style_v2", false)) {
+            sp.edit().putBoolean("tv_style_v2", true).apply()
+            updateLook {
+                it.copy(
+                    columns = 5,
+                    bgColor = if (it.bgMode == "color") 0xFF161A22 else it.bgColor,
+                    showLabels = true,
+                )
+            }
+        }
         if (sp.getBoolean("seeded", false)) return
         sp.edit().putBoolean("seeded", true).apply()
-        if (at.b05.vela.BuildConfig.IS_TV) updateLook { it.copy(columns = 4, iconScale = 1.1f) }
         if (items.isNotEmpty()) return
         val apps = runCatching { Apps.defaultApps(ctx) }.getOrDefault(emptyList())
         saveItems(apps.map { HomeItem(type = ItemType.APP, label = it.label, packageName = it.packageName, className = it.className) })

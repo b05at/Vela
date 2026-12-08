@@ -1,0 +1,107 @@
+package at.b05.vela
+
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.database.Cursor
+import android.database.MatrixCursor
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.util.Base64
+import androidx.compose.ui.graphics.asAndroidBitmap
+import at.b05.vela.data.Apps
+import at.b05.vela.data.HomeItem
+import at.b05.vela.data.Look
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/**
+ * Schnittstelle für „Vela Setup“ am Handy (über ADB). Nur die Shell (ADB) darf zugreifen:
+ * der Provider verlangt android.permission.DUMP, die normale Apps nicht bekommen.
+ *
+ *  content query --uri content://<appId>.config/config   -> Spalte b64 = Base64(JSON {items, look})
+ *  content query --uri content://<appId>.config/apps     -> Spalte b64 = Base64(JSON [{pkg, cls, label, icon}])
+ *  content call  --uri content://<appId>.config --method set --arg <Base64(JSON)>
+ */
+class ConfigProvider : ContentProvider() {
+
+    override fun onCreate(): Boolean = true
+
+    private fun b64(s: String) = Base64.encodeToString(s.toByteArray(), Base64.NO_WRAP)
+
+    override fun query(uri: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, sort: String?): Cursor {
+        val c = MatrixCursor(arrayOf("b64"))
+        when (uri.lastPathSegment) {
+            "config" -> c.addRow(arrayOf(b64(exportConfig().toString())))
+            "apps" -> c.addRow(arrayOf(b64(exportApps().toString())))
+        }
+        return c
+    }
+
+    override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
+        val out = Bundle()
+        if (method == "set" && arg != null) {
+            val ok = runCatching { importConfig(JSONObject(String(Base64.decode(arg, Base64.DEFAULT)))) }.isSuccess
+            out.putString("result", if (ok) "ok" else "error")
+        }
+        return out
+    }
+
+    private fun exportConfig(): JSONObject {
+        val store = VelaApp.store
+        val items = JSONArray()
+        store.items.forEach { items.put(it.toJson()) }
+        return JSONObject().put("items", items).put("look", store.look.toJson())
+    }
+
+    private fun exportApps(): JSONArray {
+        val ctx = context!!
+        val arr = JSONArray()
+        Apps.launchable(ctx).forEach { app ->
+            val icon = Apps.appIcon(ctx, app.packageName, app.className)?.image?.let { img ->
+                val bmp = Bitmap.createScaledBitmap(img.asAndroidBitmap(), 96, 96, true)
+                val bos = ByteArrayOutputStream()
+                bmp.compress(Bitmap.CompressFormat.PNG, 100, bos)
+                Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP)
+            }
+            arr.put(
+                JSONObject().put("pkg", app.packageName).put("cls", app.className)
+                    .put("label", app.label).put("icon", icon ?: "")
+            )
+        }
+        return arr
+    }
+
+    /** Übernimmt Symbole und Darstellung auf dem Hauptthread (Compose-State). */
+    private fun importConfig(o: JSONObject) {
+        val store = VelaApp.store
+        val items = o.optJSONArray("items")?.let { arr -> (0 until arr.length()).map { HomeItem.fromJson(arr.getJSONObject(it)) } }
+        val look = o.optJSONObject("look")?.let { Look.fromJson(it) }
+        val done = CountDownLatch(1)
+        Handler(Looper.getMainLooper()).post {
+            try {
+                if (items != null) store.replaceItems(items)
+                // Bilder liegen nur am Gerät selbst – vorhandenes Hintergrundbild behalten
+                if (look != null) store.updateLook { old ->
+                    look.copy(
+                        bgImage = old.bgImage,
+                        bgMode = if (look.bgMode == "image" && old.bgImage.isBlank()) "color" else look.bgMode,
+                    )
+                }
+            } finally {
+                done.countDown()
+            }
+        }
+        done.await(5, TimeUnit.SECONDS)
+    }
+
+    override fun getType(uri: Uri): String? = null
+    override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+    override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
+    override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int = 0
+}

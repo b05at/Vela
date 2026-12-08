@@ -10,7 +10,10 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // libadb-android (ADB-Verbindung inkl. Wireless-Debugging-Kopplung) für „Vela Setup“
+        maven { url = uri("https://jitpack.io") }
     }
 }
 rootProject.name = "Vela"
 include(":app")
+include(":setup")

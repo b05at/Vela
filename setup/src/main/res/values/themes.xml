@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="setup_bg">#FFF5F7FA</color>
+    <color name="setup_icon_bg">#FF161A22</color>
+    <style name="Theme.VelaSetup" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/setup_bg</item>
+    </style>
+</resources>
