@@ -23,8 +23,11 @@ data class HomeItem(
     val symbol: String = "",
     val color: Long = 0xFF1565C0,
     val imagePath: String = "",
+    /** Handy: liegt im Dock unten statt im Raster. */
+    val dock: Boolean = false,
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
+        put("dock", dock)
         put("id", id)
         put("type", type.name)
         put("label", label)
@@ -49,6 +52,7 @@ data class HomeItem(
             symbol = o.optString("symbol"),
             color = o.optLong("color", 0xFF1565C0),
             imagePath = o.optString("image"),
+            dock = o.optBoolean("dock", false),
         )
     }
 }
@@ -73,23 +77,28 @@ data class Look(
     val barHidden: String = "",
     /** Handy: Doppeltipp auf freie Fläche schaltet den Bildschirm aus. */
     val doubleTapLock: Boolean = false,
+    /** Handy: Dock unten anzeigen. */
+    val dockEnabled: Boolean = true,
+    /** Handy: Einstellungen per langem Druck auf „clock“ (Uhr) oder „dock“. */
+    val settingsVia: String = "clock",
+    /** Handy: App-Übersicht (Wischen nach oben / Knopf im Dock). */
+    val drawerEnabled: Boolean = false,
     val pin: String = "",
 ) {
-    /** Sichtbare Symbole der Statusleiste in der gewählten Reihenfolge („vela“ ist immer dabei). */
+    /** Sichtbare Symbole der Statusleiste in der gewählten Reihenfolge („settings“ ist immer dabei). */
     fun barItems(): List<String> {
-        val order = barOrder.split(',').map { it.trim() }.filter { it in BAR_ITEMS }.distinct()
-        val full = order + BAR_ITEMS.filter { it !in order }
         val hidden = barHidden.split(',').map { it.trim() }.toSet()
-        return full.filter { it == "vela" || it !in hidden }
+        return barAll().filter { it == "settings" || it !in hidden }
     }
 
-    /** Alle Symbole in Reihenfolge (auch ausgeblendete) – für die Einstellungen. */
+    /** Alle Symbole in Reihenfolge (auch ausgeblendete); neue Symbole kommen an ihre Standardposition. */
     fun barAll(): List<String> {
-        val order = barOrder.split(',').map { it.trim() }.filter { it in BAR_ITEMS }.distinct()
-        return order + BAR_ITEMS.filter { it !in order }
+        val list = barOrder.split(',').map { it.trim() }.filter { it in BAR_ITEMS }.distinct().toMutableList()
+        BAR_ITEMS.forEachIndexed { i, key -> if (key !in list) list.add(minOf(i, list.size), key) }
+        return list
     }
 
-    fun barIsHidden(key: String) = key != "vela" && barHidden.split(',').map { it.trim() }.contains(key)
+    fun barIsHidden(key: String) = key != "settings" && barHidden.split(',').map { it.trim() }.contains(key)
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("columns", columns)
@@ -106,20 +115,26 @@ data class Look(
         put("barOrder", barOrder)
         put("barHidden", barHidden)
         put("doubleTapLock", doubleTapLock)
+        put("dockEnabled", dockEnabled)
+        put("settingsVia", settingsVia)
+        put("drawerEnabled", drawerEnabled)
         put("pin", pin)
     }
 
     companion object {
-        /** inputs = Eingänge, network = WLAN/Ethernet, sleep = Schlaf-Timer, settings = Android-Einstellungen, vela = Vela-Einstellungen */
-        val BAR_ITEMS = listOf("inputs", "network", "sleep", "settings", "vela")
-        const val DEFAULT_BAR = "inputs,network,sleep,settings,vela"
+        /**
+         * inputs = Eingänge, network = WLAN/Ethernet, adblock = Werbeblocker, sleep = Schlaf-Timer,
+         * settings = Android-Einstellungen (langer Druck: Vela-Einstellungen)
+         */
+        val BAR_ITEMS = listOf("inputs", "network", "adblock", "sleep", "settings")
+        const val DEFAULT_BAR = "inputs,network,adblock,sleep,settings"
 
         fun barLabel(key: String) = when (key) {
             "inputs" -> "Eingänge"
             "network" -> "Netzwerk"
+            "adblock" -> "Werbeblocker (AdGuard DNS)"
             "sleep" -> "Schlaf-Timer"
-            "settings" -> "Einstellungen"
-            else -> "Vela"
+            else -> "Einstellungen (lang drücken: Vela)"
         }
 
         fun fromJson(o: JSONObject): Look = Look(
@@ -137,6 +152,9 @@ data class Look(
             barOrder = o.optString("barOrder").ifBlank { DEFAULT_BAR },
             barHidden = o.optString("barHidden"),
             doubleTapLock = o.optBoolean("doubleTapLock", false),
+            dockEnabled = o.optBoolean("dockEnabled", true),
+            settingsVia = o.optString("settingsVia").ifBlank { "clock" },
+            drawerEnabled = o.optBoolean("drawerEnabled", false),
             pin = o.optString("pin"),
         )
     }

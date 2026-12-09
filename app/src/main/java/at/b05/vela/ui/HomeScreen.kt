@@ -10,6 +10,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.runtime.mutableStateOf
 import android.widget.Toast
 import at.b05.vela.ScreenLockService
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -113,6 +120,13 @@ fun HomeScreen(
         }
     }
 
+    // Handy: Dock unten (Favoriten) und optionale App-Übersicht
+    val dockItems = if (!tv && look.dockEnabled) items.filter { it.dock }.take(5) else emptyList()
+    val gridItems = if (!tv && look.dockEnabled) items.filterNot { it.dock } else items
+    val showDock = !tv && look.dockEnabled && (dockItems.isNotEmpty() || look.drawerEnabled || look.settingsVia == "dock")
+    val settingsOnDock = showDock && look.settingsVia == "dock"
+    var drawerOpen by remember { mutableStateOf(false) }
+
     Box(
         Modifier
             .fillMaxSize()
@@ -126,6 +140,17 @@ fun HomeScreen(
                     })
                 } else Modifier
             )
+            .then(
+                // Nach oben wischen öffnet die App-Übersicht
+                if (look.drawerEnabled && !tv) Modifier.pointerInput(Unit) {
+                    var total = 0f
+                    detectVerticalDragGestures(
+                        onDragStart = { total = 0f },
+                        onVerticalDrag = { _, dy -> total += dy },
+                        onDragEnd = { if (total < -120f) drawerOpen = true },
+                    )
+                } else Modifier
+            )
     ) {
         HomeBackground(look)
         Column(
@@ -134,10 +159,10 @@ fun HomeScreen(
                 .systemBarsPadding()
                 .padding(horizontal = if (tv) 48.dp else 16.dp)
         ) {
-            Header(look, tv, onOpenSettings)
+            Header(look, tv, onOpenSettings, holdEnabled = !settingsOnDock)
             if (items.isEmpty()) {
                 Column(
-                    Modifier.fillMaxSize().padding(24.dp),
+                    Modifier.weight(1f).fillMaxWidth().padding(24.dp),
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
@@ -156,17 +181,46 @@ fun HomeScreen(
                 val gap = if (tv) 24.dp else 16.dp
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(look.columns),
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(top = 8.dp, bottom = if (showDock) 12.dp else 32.dp),
                     verticalArrangement = Arrangement.spacedBy(gap),
                     horizontalArrangement = Arrangement.spacedBy(gap),
                 ) {
-                    itemsIndexed(items, key = { _, it -> it.id }) { index, item ->
+                    itemsIndexed(gridItems, key = { _, it -> it.id }) { index, item ->
                         HomeTile(
                             item, look, tv,
                             modifier = if (index == 0) Modifier.focusRequester(firstFocus) else Modifier,
                         ) { onLaunch(item) }
                     }
+                }
+            }
+            if (showDock) {
+                Dock(
+                    items = dockItems,
+                    look = look,
+                    showDrawerButton = look.drawerEnabled,
+                    holdForSettings = settingsOnDock,
+                    onLaunch = onLaunch,
+                    onOpenDrawer = { drawerOpen = true },
+                    onOpenSettings = onOpenSettings,
+                )
+            } else if (look.drawerEnabled && !tv) {
+                // ohne Dock: kleiner Knopf unten für alle Apps
+                Box(Modifier.fillMaxWidth().padding(bottom = 12.dp), contentAlignment = Alignment.Center) {
+                    DrawerButton(look) { drawerOpen = true }
+                }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = drawerOpen,
+            enter = slideInVertically(tween(280)) { it } + fadeIn(tween(200)),
+            exit = slideOutVertically(tween(220)) { it } + fadeOut(tween(180)),
+        ) {
+            AppDrawer(store, look, onClose = { drawerOpen = false }) { app ->
+                drawerOpen = false
+                if (!Apps.launchApp(ctx, app.packageName, app.className)) {
+                    Toast.makeText(ctx, "„${app.label}“ konnte nicht geöffnet werden", Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -195,7 +249,7 @@ private fun HomeBackground(look: Look) {
  * 3 Sekunden gedrückt halten (Handy: Finger, TV: OK-Taste) – ein Kreis zeigt den Fortschritt.
  */
 @Composable
-private fun Header(look: Look, tv: Boolean, onOpenSettings: () -> Unit) {
+private fun Header(look: Look, tv: Boolean, onOpenSettings: () -> Unit, holdEnabled: Boolean = true) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -232,7 +286,8 @@ private fun Header(look: Look, tv: Boolean, onOpenSettings: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
-            .pointerInput(Unit) {
+            .pointerInput(holdEnabled) {
+                if (!holdEnabled) return@pointerInput
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
                     startHold()

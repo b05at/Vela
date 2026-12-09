@@ -90,6 +90,14 @@ class Store(private val context: Context) {
         saveItems(list)
     }
 
+    /** Handy: Eintrag ins Dock legen oder herausnehmen (max. 5 im Dock). */
+    fun setDock(id: String, on: Boolean): Boolean {
+        if (on && items.count { it.dock } >= 5) return false
+        val list = items.map { if (it.id == id) it.copy(dock = on) else it }
+        saveItems(list)
+        return true
+    }
+
     fun hasApp(app: AppEntry): Boolean =
         items.any { it.type == ItemType.APP && it.packageName == app.packageName && it.className == app.className }
 

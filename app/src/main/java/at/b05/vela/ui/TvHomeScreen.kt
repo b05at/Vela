@@ -47,6 +47,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Input
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.WifiOff
@@ -197,7 +199,7 @@ fun TvHomeScreen(
 
             if (items.isEmpty()) {
                 Text(
-                    "Noch keine Apps – oben rechts das Vela-Symbol wählen oder mit „Vela Setup“ am Handy einrichten.",
+                    "Noch keine Apps – oben rechts „Einstellungen“ lange drücken oder mit „Vela Setup“ am Handy einrichten.",
                     color = White60, fontSize = 20.sp, modifier = Modifier.padding(start = 52.dp, bottom = 120.dp),
                 )
             } else {
@@ -322,6 +324,8 @@ private fun StatusBar(look: Look, onOpenVela: () -> Unit) {
     val inputs = remember { TvSystem.inputs(ctx) }
     var showInputs by remember { mutableStateOf(false) }
     var showSleep by remember { mutableStateOf(false) }
+    var adblock by remember { mutableStateOf(TvSystem.adblockOn(ctx)) }
+    LaunchedEffect(now / 30_000) { adblock = TvSystem.adblockOn(ctx) }
     val sleepAt = remember(now / 1000) { HomeOverrideService.sleepAt(ctx) }
     val sleepLeft = (sleepAt - now).coerceAtLeast(0)
     val sleepTotal = HomeOverrideService.sleepTotal(ctx) * 60_000L
@@ -392,9 +396,29 @@ private fun StatusBar(look: Look, onOpenVela: () -> Unit) {
                             NetState.OFFLINE -> "Offline"
                         },
                     ) { TvSystem.openNetworkSettings(ctx) }
+                    "adblock" -> Pill(
+                        if (adblock) Icons.Filled.Shield else Icons.Outlined.Shield,
+                        if (adblock) "Werbeblocker an" else "Werbeblocker aus",
+                        active = adblock,
+                    ) {
+                        val on = !adblock
+                        if (TvSystem.setAdblock(ctx, on)) {
+                            adblock = TvSystem.adblockOn(ctx)
+                            Toast.makeText(
+                                ctx,
+                                if (on) "Werbeblocker an (AdGuard DNS)" else "Werbeblocker aus",
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        } else {
+                            Toast.makeText(ctx, "Werbeblocker braucht eine Freigabe: in Vela Setup Schritt 3 erneut ausführen", Toast.LENGTH_LONG).show()
+                        }
+                    }
                     "sleep" -> Pill(Icons.Filled.Bedtime, "Schlaf-Timer") { showSleep = true }
-                    "settings" -> Pill(Icons.Filled.Settings, "Einstellungen") { TvSystem.openSystemSettings(ctx) }
-                    "vela" -> Pill(Icons.Filled.Dashboard, "Vela", onClick = onOpenVela)
+                    // Klick: Android-Einstellungen · lang drücken: Vela-Einstellungen
+                    "settings" -> Pill(
+                        Icons.Filled.Settings, "Einstellungen",
+                        onLongClick = onOpenVela,
+                    ) { TvSystem.openSystemSettings(ctx) }
                 }
             }
         }
@@ -450,17 +474,49 @@ private fun Pill(
     label: String?,
     modifier: Modifier = Modifier,
     alwaysLabel: Boolean = false,
+    active: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
+    val scope = rememberCoroutineScope()
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val scale by animateFloatAsState(if (focused) 1.06f else 1f, tween(160), label = "pill")
-    val bg by animateColorAsState(if (focused) Color.White else Color.White.copy(alpha = 0.10f), tween(160), label = "pillBg")
+    val bg by animateColorAsState(
+        when {
+            focused -> Color.White
+            active -> Color(0xFF2E7D5B).copy(alpha = 0.55f)
+            else -> Color.White.copy(alpha = 0.10f)
+        },
+        tween(160), label = "pillBg",
+    )
     val fg = if (focused) Color(0xFF111111) else Color.White
     val showLabel = label != null && (focused || alwaysLabel)
+
+    // Langer Druck auf OK (nur wenn onLongClick gesetzt)
+    val press = remember { arrayOfNulls<Job>(1) }
+    var longFired by remember { mutableStateOf(false) }
+    val keyModifier = if (onLongClick == null) Modifier else Modifier.onPreviewKeyEvent { e ->
+        if (!isOk(e)) return@onPreviewKeyEvent false
+        if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) {
+            longFired = false
+            press[0]?.cancel()
+            press[0] = scope.launch {
+                delay(700)
+                longFired = true
+                onLongClick()
+            }
+        }
+        if (e.type == KeyEventType.KeyUp) {
+            press[0]?.cancel()
+            if (!longFired) onClick()
+        }
+        true
+    }
+
     Surface(
         onClick = onClick,
-        modifier = modifier.scale(scale).height(44.dp),
+        modifier = modifier.then(keyModifier).scale(scale).height(44.dp),
         shape = RoundedCornerShape(50),
         color = bg,
         border = BorderStroke(1.dp, Color.White.copy(alpha = if (focused) 0f else 0.14f)),

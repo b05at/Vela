@@ -61,6 +61,32 @@ object TvSystem {
 
     fun openSystemSettings(ctx: Context) = start(ctx, Settings.ACTION_SETTINGS)
 
+    // ---------- Werbeblocker: AdGuard DNS über „Privates DNS“ (ohne VPN) ----------
+
+    const val ADGUARD_DNS = "dns.adguard-dns.com"
+    private const val MODE = "private_dns_mode"
+    private const val SPEC = "private_dns_specifier"
+
+    fun adblockOn(ctx: Context): Boolean = runCatching {
+        val cr = ctx.contentResolver
+        Settings.Global.getString(cr, MODE) == "hostname" && Settings.Global.getString(cr, SPEC) == ADGUARD_DNS
+    }.getOrDefault(false)
+
+    /**
+     * Schaltet AdGuard DNS ein/aus. Braucht WRITE_SECURE_SETTINGS (erteilt „Vela Setup“, Schritt 3).
+     * @return false, wenn die Berechtigung fehlt
+     */
+    fun setAdblock(ctx: Context, on: Boolean): Boolean = runCatching {
+        val cr = ctx.contentResolver
+        if (on) {
+            Settings.Global.putString(cr, SPEC, ADGUARD_DNS)
+            Settings.Global.putString(cr, MODE, "hostname")
+        } else {
+            Settings.Global.putString(cr, MODE, "opportunistic")
+        }
+        true
+    }.getOrDefault(false)
+
     fun greeting(hour: Int): String = when (hour) {
         in 5..10 -> "GUTEN MORGEN"
         in 11..16 -> "GUTEN TAG"

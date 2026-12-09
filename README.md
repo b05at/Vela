@@ -5,6 +5,8 @@ Einfacher, seniorentauglicher Android-Startbildschirm (Launcher) mit großen Sym
 ## Funktionen
 
 - **Große Kacheln** mit Uhr und Datum, 1–4 Spalten, Symbol- und Schriftgröße einstellbar
+- **Dock** unten mit bis zu 5 Lieblings-Apps (abschaltbar); Einstellungen wahlweise über 3 s Halten der Uhr oder des Docks
+- **App-Übersicht** (optional): nach oben wischen oder „Alle Apps“; lange drücken legt eine App auf den Startbildschirm
 - **Bildschirm aus per Doppeltipp** auf eine freie Stelle (optional, über eine kleine Bedienungshilfe; Entsperren per Fingerabdruck bleibt möglich)
 - **Keine App-Übersicht** – angezeigt wird nur, was in den Einstellungen ausgewählt wurde
 - **Wählbarer Hintergrund**: Farben (ohne Rot), eigenes Foto oder das **Systemhintergrundbild** (inkl. Zugang zur System-Hintergrundauswahl), optional abgedunkelt
@@ -42,6 +44,8 @@ Eigene APK `Vela-TV-x.apk` (App-ID `at.b05.vela.tv`), parallel zur Handy-Version
 - Farbiges Leuchten passend zur gewählten App, großer App-Name, aktive Reihe in einer Glasfläche
 - **Automatische Updates**: Vela prüft täglich GitHub, lädt neue Versionen und spielt sie selbst ein (ab Android 12 nach dem ersten Mal ohne Rückfrage; sonst erscheint „Update installieren“ in der Statusleiste). Abschaltbar in den Einstellungen.
 - **Statusleiste anpassen**: Symbole aus- und einblenden oder verschieben (Vela-Einstellungen → Statusleiste oder Vela Setup)
+- **Vela-Einstellungen**: „Einstellungen“ oben rechts lange drücken (kurz drücken öffnet die Android-Einstellungen)
+- **Werbeblocker**: AdGuard DNS per Klick in der Statusleiste an/aus (über „Privates DNS“, ohne VPN; braucht die Freigabe aus Vela Setup Schritt 3)
 - **Schlaf-Timer** in der Statusleiste: 30 / 60 / 90 Minuten oder 2 Stunden, danach geht der Fernseher in Standby (eine Minute vorher kommt ein Hinweis; braucht den Home-Tasten-Dienst)
 - **Apps verschieben**: OK auf einer Kachel lange drücken → Kachel wackelt → mit den Pfeiltasten verschieben → OK legt ab
 - Bedienung mit der Fernbedienung (D-Pad)

@@ -256,10 +256,10 @@ fun ConfigScreen(state: SetupState, onBack: () -> Unit) {
             }
 
             Section("Statusleiste") {
-                Text("Symbole oben rechts am Fernseher – ein-/ausblenden und verschieben. „Vela“ bleibt immer sichtbar.", fontSize = 13.sp)
-                val barItems = listOf("inputs", "network", "sleep", "settings", "vela")
-                val order = look.optString("barOrder").split(',').map { it.trim() }.filter { it in barItems }.distinct()
-                val all = order + barItems.filter { it !in order }
+                Text("Symbole oben rechts am Fernseher – ein-/ausblenden und verschieben. „Einstellungen“ bleibt immer sichtbar (lange drücken öffnet Vela).", fontSize = 13.sp)
+                val barItems = listOf("inputs", "network", "adblock", "sleep", "settings")
+                val all = look.optString("barOrder").split(',').map { it.trim() }.filter { it in barItems }.distinct().toMutableList()
+                barItems.forEachIndexed { idx, k -> if (k !in all) all.add(minOf(idx, all.size), k) }
                 val hidden = look.optString("barHidden").split(',').map { it.trim() }.filter { it.isNotBlank() }
                 all.forEachIndexed { i, key ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -268,8 +268,8 @@ fun ConfigScreen(state: SetupState, onBack: () -> Unit) {
                                 "inputs" -> "Eingänge (nur bei Fernsehern mit HDMI)"
                                 "network" -> "Netzwerk"
                                 "sleep" -> "Schlaf-Timer"
-                                "settings" -> "Einstellungen"
-                                else -> "Vela"
+                                "adblock" -> "Werbeblocker (AdGuard DNS)"
+                                else -> "Einstellungen"
                             },
                             modifier = Modifier.weight(1f),
                         )
@@ -281,7 +281,7 @@ fun ConfigScreen(state: SetupState, onBack: () -> Unit) {
                         }, enabled = i < all.lastIndex) { Icon(Icons.Filled.KeyboardArrowDown, "Nach rechts") }
                         Switch(
                             checked = key !in hidden,
-                            enabled = key != "vela",
+                            enabled = key != "settings",
                             onCheckedChange = { on ->
                                 val h = hidden.filter { it != key }
                                 lookSet("barHidden", (if (on) h else h + key).joinToString(","))

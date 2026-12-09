@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Dock
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -232,7 +233,7 @@ private fun MainSettings(
                     }
                 }) { Text(if (isDefault) "Startbildschirm-App ändern" else "Als Startbildschirm festlegen") }
                 Text(
-                    (if (BuildConfig.IS_TV) "Einstellungen später öffnen: am Startbildschirm oben rechts das Vela-Symbol wählen. Apps verschieben: OK auf einer Kachel lange drücken. " else "Einstellungen später öffnen: am Startbildschirm die Uhr 3 Sekunden gedrückt halten ") +
+                    (if (BuildConfig.IS_TV) "Einstellungen später öffnen: am Startbildschirm oben rechts „Einstellungen“ lange drücken. Apps verschieben: OK auf einer Kachel lange drücken. " else "Einstellungen später öffnen: am Startbildschirm die Uhr (oder, falls gewählt, das Dock) 3 Sekunden gedrückt halten ") +
                         "oder die App „Vela Einstellungen“ starten.",
                     fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -269,6 +270,11 @@ private fun MainSettings(
                         onDown = { store.move(item.id, 1) },
                         onEdit = { onEdit(item) },
                         onDelete = { confirmDelete = item },
+                        onToggleDock = if (!BuildConfig.IS_TV && look.dockEnabled) ({
+                            if (!store.setDock(item.id, !item.dock)) {
+                                Toast.makeText(ctx, "Im Dock haben höchstens 5 Symbole Platz", Toast.LENGTH_SHORT).show()
+                            }
+                        }) else null,
                     )
                 }
             }
@@ -276,6 +282,7 @@ private fun MainSettings(
             // ---- Home-Taste (nur TV) ----
             if (BuildConfig.IS_TV) HomeButtonSection()
             if (BuildConfig.IS_TV) StatusBarSection(store)
+            if (!BuildConfig.IS_TV) LayoutSection(store)
             if (!BuildConfig.IS_TV) ScreenOffSection(store)
 
             // ---- Darstellung ----
@@ -463,6 +470,7 @@ private fun ItemRow(
     onDown: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    onToggleDock: (() -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
     val subtitle = remember(item) {
@@ -490,9 +498,18 @@ private fun ItemRow(
             Text(item.label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(subtitle, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        if (onToggleDock != null) {
+            IconButton(onClick = onToggleDock) {
+                Icon(
+                    Icons.Filled.Dock, if (item.dock) "Aus dem Dock nehmen" else "Ins Dock legen",
+                    tint = if (item.dock) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                )
+            }
+        }
         IconButton(onClick = onUp, enabled = canUp) { Icon(Icons.Filled.KeyboardArrowUp, "Nach oben") }
         IconButton(onClick = onDown, enabled = canDown) { Icon(Icons.Filled.KeyboardArrowDown, "Nach unten") }
-        IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, "Bearbeiten") }
+        // Bearbeiten: Tipp auf die Zeile; der Stift nur, wenn genug Platz ist
+        if (onToggleDock == null) IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, "Bearbeiten") }
         IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, "Entfernen") }
     }
 }
@@ -557,7 +574,7 @@ private fun StatusBarSection(store: Store) {
     val look = store.look
     Section("Statusleiste") {
         Text(
-            "Symbole oben rechts am Startbildschirm. „Vela“ bleibt immer sichtbar, damit die Einstellungen erreichbar sind.",
+            "Symbole oben rechts am Startbildschirm. „Einstellungen“ bleibt immer sichtbar – lange drücken öffnet diese Vela-Einstellungen.",
             fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         val all = look.barAll()
@@ -568,7 +585,7 @@ private fun StatusBarSection(store: Store) {
                 IconButton(onClick = { moveBar(store, all, i, 1) }, enabled = i < all.lastIndex) { Icon(Icons.Filled.KeyboardArrowDown, "Nach rechts") }
                 Switch(
                     checked = !look.barIsHidden(key),
-                    enabled = key != "vela",
+                    enabled = key != "settings",
                     onCheckedChange = { on ->
                         val hidden = look.barHidden.split(',').map { it.trim() }.filter { it.isNotBlank() && it != key }
                         store.updateLook { it.copy(barHidden = (if (on) hidden else hidden + key).joinToString(",")) }
@@ -636,6 +653,44 @@ private fun ScreenOffSection(store: Store) {
                     }) { Text("App-Infos") }
                 }
             }
+        }
+    }
+}
+
+/** Handy: Dock, Zugang zu den Einstellungen und App-Übersicht. */
+@Composable
+private fun LayoutSection(store: Store) {
+    val look = store.look
+    Section("Dock & App-Übersicht") {
+        SwitchRow("Dock unten anzeigen", look.dockEnabled) { v ->
+            store.updateLook { it.copy(dockEnabled = v, settingsVia = if (!v) "clock" else it.settingsVia) }
+        }
+        if (look.dockEnabled) {
+            Text(
+                "Ins Dock legen: in der Symbol-Liste oben auf das Dock-Symbol neben einem Eintrag tippen (bis zu 5).",
+                fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text("Einstellungen öffnen mit")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = look.settingsVia != "dock",
+                    onClick = { store.updateLook { it.copy(settingsVia = "clock") } },
+                    label = { Text("Uhr 3 s halten") },
+                )
+                FilterChip(
+                    selected = look.settingsVia == "dock",
+                    onClick = { store.updateLook { it.copy(settingsVia = "dock") } },
+                    label = { Text("Dock 3 s halten") },
+                )
+            }
+        }
+        SwitchRow("App-Übersicht (alle Apps)", look.drawerEnabled) { v -> store.updateLook { it.copy(drawerEnabled = v) } }
+        if (look.drawerEnabled) {
+            Text(
+                "Öffnen: am Startbildschirm nach oben wischen oder auf „Alle Apps“ tippen. " +
+                    "In der Übersicht eine App lange drücken, um sie auf den Startbildschirm zu legen.",
+                fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
