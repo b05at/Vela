@@ -452,7 +452,10 @@ private fun SleepRing(leftMs: Long, totalMs: Long) {
     val fraction = if (totalMs > 0) (leftMs.toFloat() / totalMs).coerceIn(0f, 1f) else 1f
     val anim by animateFloatAsState(fraction, tween(600), label = "sleepRing")
     val minutes = ((leftMs + 59_999) / 60_000).toInt()
-    Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+    // Restzeit genau anzeigen: „45 min“ bzw. ab einer Stunde „1h 29m“ (zweizeilig, passt in den Ring)
+    val top = if (minutes >= 60) "${minutes / 60}h" else "$minutes"
+    val bottom = if (minutes >= 60) "${minutes % 60}m" else "min"
+    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
         CircularProgressIndicator(
             progress = { anim },
             modifier = Modifier.fillMaxSize(),
@@ -460,10 +463,10 @@ private fun SleepRing(leftMs: Long, totalMs: Long) {
             strokeWidth = 3.dp,
             trackColor = Color.White.copy(alpha = 0.15f),
         )
-        Text(
-            if (minutes >= 100) "${minutes / 60}h" else "$minutes",
-            color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(top, color = Color.White, fontSize = 13.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+            Text(bottom, color = Color.White.copy(alpha = 0.8f), fontSize = 10.sp, lineHeight = 10.sp, maxLines = 1, softWrap = false)
+        }
     }
 }
 
