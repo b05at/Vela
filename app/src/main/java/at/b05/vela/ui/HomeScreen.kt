@@ -289,9 +289,10 @@ private fun Header(look: Look, tv: Boolean, onOpenSettings: () -> Unit, holdEnab
             .pointerInput(holdEnabled) {
                 if (!holdEnabled) return@pointerInput
                 awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
+                    val down = awaitFirstDown(requireUnconsumed = false)
                     startHold()
-                    waitForUpOrCancellation()
+                    // wischt der Finger, ist es kein Gedrückthalten (ältere Personen streichen oft über den Bildschirm)
+                    waitForUpWithoutMove(down.position, viewConfiguration.touchSlop)
                     stopHold()
                 }
             }
@@ -427,5 +428,17 @@ private fun HomeTile(item: HomeItem, look: Look, tv: Boolean, modifier: Modifier
                 )
             }
         }
+    }
+}
+
+/** Wartet auf das Loslassen – kehrt aber sofort zurück, sobald der Finger mehr als [slop] wischt. */
+internal suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.waitForUpWithoutMove(
+    start: androidx.compose.ui.geometry.Offset,
+    slop: Float,
+) {
+    while (true) {
+        val change = awaitPointerEvent().changes.firstOrNull() ?: return
+        if (!change.pressed) return
+        if ((change.position - start).getDistance() > slop) return
     }
 }

@@ -95,14 +95,14 @@ fun Dock(
                 .pointerInput(holdForSettings) {
                     if (!holdForSettings) return@pointerInput
                     awaitEachGesture {
-                        awaitFirstDown(requireUnconsumed = false)
+                        val down = awaitFirstDown(requireUnconsumed = false)
                         job[0]?.cancel()
                         job[0] = scope.launch {
                             hold.snapTo(0f)
                             hold.animateTo(1f, tween(3000, easing = LinearEasing))
                             onOpenSettings()
                         }
-                        waitForUpOrCancellation()
+                        waitForUpWithoutMove(down.position, viewConfiguration.touchSlop)
                         job[0]?.cancel()
                         scope.launch { hold.snapTo(0f) }
                     }

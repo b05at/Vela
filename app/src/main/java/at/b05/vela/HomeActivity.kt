@@ -15,6 +15,9 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalOverscrollConfiguration
 import androidx.compose.runtime.mutableIntStateOf
 import at.b05.vela.data.Apps
 import at.b05.vela.data.HomeItem
@@ -24,6 +27,7 @@ import at.b05.vela.ui.VelaTheme
 import at.b05.vela.ui.isDarkBackground
 
 /** Der eigentliche Startbildschirm – bewusst ohne App-Übersicht. */
+@OptIn(ExperimentalFoundationApi::class)
 class HomeActivity : ComponentActivity() {
 
     private val refresh = mutableIntStateOf(0)
@@ -50,6 +54,8 @@ class HomeActivity : ComponentActivity() {
 
         setContent {
             VelaTheme {
+              // Kein „Dehnen“ beim Überziehen von Listen: sonst wirken Uhr und Schrift verzerrt und fett
+              CompositionLocalProvider(LocalOverscrollConfiguration provides null) {
                 val dark = store.look.isDarkBackground()
                 val systemWallpaper = store.look.bgMode == "system"
                 LaunchedEffect(systemWallpaper) { applyWallpaperMode(systemWallpaper) }
@@ -79,6 +85,7 @@ class HomeActivity : ComponentActivity() {
                         onLaunch = { launch(it) },
                     )
                 }
+              }
             }
         }
     }
