@@ -62,6 +62,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -685,6 +686,13 @@ private fun LayoutSection(store: Store) {
             }
         }
         SwitchRow("App-Übersicht (alle Apps)", look.drawerEnabled) { v -> store.updateLook { it.copy(drawerEnabled = v) } }
+        if (LocalConfiguration.current.smallestScreenWidthDp >= 600) {
+            SwitchRow("System-Taskleiste am Startbildschirm ausblenden", look.hideTaskbar) { v -> store.updateLook { it.copy(hideTaskbar = v) } }
+            Text(
+                "Verhindert, dass sich auf Tablets (z. B. Lenovo) das Original-Dock einblendet. Vom unteren Rand wischen holt die Leiste kurz zurück.",
+                fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         if (look.drawerEnabled) {
             Text(
                 "Öffnen: am Startbildschirm nach oben wischen oder auf „Alle Apps“ tippen. " +

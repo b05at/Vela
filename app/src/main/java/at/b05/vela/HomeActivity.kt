@@ -3,6 +3,9 @@ package at.b05.vela
 import android.content.Intent
 import android.graphics.drawable.ColorDrawable
 import android.view.WindowManager
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import android.os.Bundle
 import android.os.SystemClock
 import android.widget.Toast
@@ -50,6 +53,8 @@ class HomeActivity : ComponentActivity() {
                 val dark = store.look.isDarkBackground()
                 val systemWallpaper = store.look.bgMode == "system"
                 LaunchedEffect(systemWallpaper) { applyWallpaperMode(systemWallpaper) }
+                val hideBar = store.look.hideTaskbar
+                LaunchedEffect(hideBar) { applySystemBars() }
                 LaunchedEffect(dark) {
                     val transparent = android.graphics.Color.TRANSPARENT
                     enableEdgeToEdge(
@@ -83,6 +88,32 @@ class HomeActivity : ComponentActivity() {
         // Nur wenn Vela schon zu sehen war: erneutes Drücken von Home springt an den Anfang.
         // Beim Zurückkommen aus einer App bleibt die zuletzt gewählte App ausgewählt.
         if (visible) homePressed.intValue++
+    }
+
+    private val isTablet get() = resources.configuration.smallestScreenWidthDp >= 600
+
+    /**
+     * Tablets (z. B. Lenovo): Die System-Taskleiste blendet sich beim Zurückkehren aus der App-Übersicht
+     * manchmal über Vela ein. Am Startbildschirm wird sie deshalb ausgeblendet – Wischen vom Rand holt sie kurz zurück.
+     */
+    private fun applySystemBars() {
+        if (BuildConfig.IS_TV) return
+        val c = WindowCompat.getInsetsController(window, window.decorView)
+        if (isTablet && VelaApp.store.look.hideTaskbar) {
+            c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            c.hide(WindowInsetsCompat.Type.navigationBars())
+        } else {
+            c.show(WindowInsetsCompat.Type.navigationBars())
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            applySystemBars()
+            // nach der Rückkehr aus der App-Übersicht blendet das System die Leiste teils verzögert ein
+            window.decorView.postDelayed({ applySystemBars() }, 400)
+        }
     }
 
     override fun onResume() {

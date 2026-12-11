@@ -87,6 +87,8 @@ data class Look(
     val settingsVia: String = "clock",
     /** Handy: App-Übersicht (Wischen nach oben / Knopf im Dock). */
     val drawerEnabled: Boolean = false,
+    /** Tablets: Taskleiste/Navigationsleiste des Systems am Startbildschirm ausblenden (Wischen holt sie zurück). */
+    val hideTaskbar: Boolean = true,
     val pin: String = "",
 ) {
     /** Sichtbare Symbole der Statusleiste in der gewählten Reihenfolge („settings“ ist immer dabei). */
@@ -122,6 +124,7 @@ data class Look(
         put("dockEnabled", dockEnabled)
         put("settingsVia", settingsVia)
         put("drawerEnabled", drawerEnabled)
+        put("hideTaskbar", hideTaskbar)
         put("pin", pin)
     }
 
@@ -159,6 +162,7 @@ data class Look(
             dockEnabled = o.optBoolean("dockEnabled", true),
             settingsVia = o.optString("settingsVia").ifBlank { "clock" },
             drawerEnabled = o.optBoolean("drawerEnabled", false),
+            hideTaskbar = o.optBoolean("hideTaskbar", true),
             pin = o.optString("pin"),
         )
     }
