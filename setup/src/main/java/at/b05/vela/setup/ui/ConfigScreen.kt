@@ -76,7 +76,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-private data class TvApp(val pkg: String, val cls: String, val label: String, val icon: ImageBitmap?)
+internal data class TvApp(val pkg: String, val cls: String, val label: String, val icon: ImageBitmap?)
 
 /** Dunkle Hintergründe im Apple-TV-Stil (ohne Rot). */
 private val TvBackgrounds = listOf(
@@ -94,6 +94,9 @@ fun ConfigScreen(state: SetupState, onBack: () -> Unit) {
     val items = remember { mutableStateListOf<JSONObject>() }
     var look by remember { mutableStateOf(JSONObject()) }
     var showAdd by remember { mutableStateOf(false) }
+    // Sprung-Symbol-Editor: null = zu; editIndex -1 = neu
+    var editIndex by remember { mutableStateOf<Int?>(null) }
+    var editText by remember { mutableStateOf<String?>(null) }
 
     fun lookSet(key: String, value: Any) {
         look = JSONObject(look.toString()).put(key, value)
@@ -141,6 +144,29 @@ fun ConfigScreen(state: SetupState, onBack: () -> Unit) {
                 res
             }
         }
+    }
+
+    LaunchedEffect(loading, state.pendingShare) {
+        val shared = state.pendingShare
+        if (!loading && error == null && shared != null) {
+            state.pendingShare = null
+            editText = shared
+            editIndex = -1
+        }
+    }
+    editIndex?.let { idx ->
+        LinkEditor(
+            existing = items.getOrNull(idx),
+            initialText = editText,
+            apps = apps,
+            onSave = { o ->
+                if (idx in items.indices) items[idx] = o else items.add(o)
+                editIndex = null
+                editText = null
+            },
+            onCancel = { editIndex = null; editText = null },
+        )
+        return
     }
 
     fun iconFor(item: JSONObject): ImageBitmap? = apps.firstOrNull { it.pkg == item.optString("pkg") }?.icon
@@ -212,10 +238,24 @@ fun ConfigScreen(state: SetupState, onBack: () -> Unit) {
             Section("Symbole (Reihenfolge wie am Fernseher)") {
                 if (items.isEmpty()) Text("Noch keine Symbole.")
                 items.forEachIndexed { i, item ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        AppIcon(iconFor(item), 36)
+                    val isLink = item.optString("type") == "LINK"
+                    Row(
+                        Modifier.then(if (isLink) Modifier.clickable { editText = null; editIndex = i } else Modifier),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (item.optString("iconMode") == "SYMBOL") SymbolBox(item.optString("symbol"), item.optLong("color", VelaColors.first()), 36.dp)
+                        else AppIcon(iconFor(item), 36)
                         Spacer(Modifier.width(10.dp))
-                        Text(item.optString("label"), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Column(Modifier.weight(1f)) {
+                            Text(item.optString("label"), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (isLink) Text(
+                                when (item.optString("pkg")) {
+                                    "@browser" -> "Webseite · tippen zum Bearbeiten"
+                                    else -> "Sprung-Symbol · tippen zum Bearbeiten"
+                                },
+                                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         IconButton(onClick = { if (i > 0) { val x = items.removeAt(i); items.add(i - 1, x) } }, enabled = i > 0) {
                             Icon(Icons.Filled.KeyboardArrowUp, "Nach oben")
                         }
@@ -225,10 +265,15 @@ fun ConfigScreen(state: SetupState, onBack: () -> Unit) {
                         IconButton(onClick = { items.removeAt(i) }) { Icon(Icons.Filled.Close, "Entfernen") }
                     }
                 }
-                Button(onClick = { showAdd = true }) {
-                    Icon(Icons.Filled.Add, null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("Apps wählen")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { showAdd = true }) {
+                        Icon(Icons.Filled.Add, null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Apps wählen")
+                    }
+                    androidx.compose.material3.OutlinedButton(onClick = { editText = null; editIndex = -1 }) {
+                        Text("Sprung-Symbol / Webseite")
+                    }
                 }
             }
 

@@ -25,9 +25,12 @@ data class HomeItem(
     val imagePath: String = "",
     /** Handy: liegt im Dock unten statt im Raster. */
     val dock: Boolean = false,
+    /** Herkunft des Bildes (Vorschaubild aus dem Netz, von Vela Setup gesetzt) – Vela lädt es selbst. */
+    val imageUrl: String = "",
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("dock", dock)
+        put("imageUrl", imageUrl)
         put("id", id)
         put("type", type.name)
         put("label", label)
@@ -53,6 +56,7 @@ data class HomeItem(
             color = o.optLong("color", 0xFF1565C0),
             imagePath = o.optString("image"),
             dock = o.optBoolean("dock", false),
+            imageUrl = o.optString("imageUrl"),
         )
     }
 }

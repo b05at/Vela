@@ -31,6 +31,7 @@ Einfacher, seniorentauglicher Android-Startbildschirm (Launcher) mit großen Sym
 - Den **System-Startbildschirm deaktivieren** – wie [cleanyourtv](https://github.com/gathin23/cleanyourtv) per `pm disable-user`, nie deinstalliert, mit automatischer Rücknahme falls die Home-Taste danach nicht bei Vela landet, und **Wiederherstellen** per Knopf
 - **Debloat** mit den getesteten Listen aus [cleanyourtv](https://github.com/gathin23/cleanyourtv) (MIT-Lizenz, über 500 TV-Modelle; Modell wird automatisch erkannt) oder über „Alle Apps“ – Häkchen setzen, übernehmen, jederzeit umkehrbar
 - „Google TV Einrichtung“ (setupwraith) wird nur auf Wunsch abgeschaltet: ohne sie funktioniert Casten vom Handy nach einem Neustart nicht mehr; vorher wird geprüft, dass ihr nicht das gespeicherte WLAN gehört
+- **Sprung-Symbole und Webseiten am Handy anlegen**: Link einfügen oder aus einer App „Teilen“ → „Vela Setup“; Ziel-App am Fernseher wird vorgeschlagen, Name und Vorschaubild werden automatisch geholt
 - **Hintergrundfoto** vom Handy auf den Fernseher laden und wieder löschen
 - **Aktualisiert sich selbst** über GitHub-Releases
 - Den **Launcher einrichten**: Apps (mit Symbolen vom TV), Reihenfolge, Spalten, Kachelstil, Schrift, Uhr, Hintergrund – und mit einem Tipp auf den Fernseher übertragen

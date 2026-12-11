@@ -33,6 +33,8 @@ class SetupState(private val ctx: Context) {
     var pairCode by mutableStateOf("")
 
     var connected by mutableStateOf(false)
+    /** Über „Teilen“ empfangener Link (z. B. aus der ZDF-App), wartet auf den Editor. */
+    var pendingShare by mutableStateOf<String?>(null)
     var busy by mutableStateOf<String?>(null)
     var progress by mutableStateOf<Float?>(null)
     var message by mutableStateOf<String?>(null)

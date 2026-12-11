@@ -118,6 +118,7 @@ class ConfigProvider : ContentProvider() {
         Handler(Looper.getMainLooper()).post {
             try {
                 if (items != null) store.replaceItems(items)
+                if (items != null) fetchMissingImages(items)
                 // Bilder liegen nur am Gerät selbst – vorhandenes Hintergrundbild behalten
                 if (look != null) store.updateLook { old ->
                     look.copy(
@@ -154,6 +155,28 @@ class ConfigProvider : ContentProvider() {
                 }.start()
             } else tmp.delete()
         }
+    }
+
+    /** Vorschaubilder, die Vela Setup nur als Adresse geschickt hat, selbst herunterladen. */
+    private fun fetchMissingImages(items: List<HomeItem>) {
+        val ctx = context ?: return
+        val todo = items.filter {
+            it.iconMode == at.b05.vela.data.IconMode.IMAGE && it.imageUrl.isNotBlank() &&
+                (it.imagePath.isBlank() || !File(it.imagePath).exists())
+        }
+        if (todo.isEmpty()) return
+        Thread {
+            todo.forEach { item ->
+                val path = runCatching {
+                    val req = okhttp3.Request.Builder().url(item.imageUrl).header("User-Agent", "Vela").build()
+                    val bytes = at.b05.vela.data.Http.client.newCall(req).execute().use { r -> if (r.isSuccessful) r.body?.bytes() else null }
+                    bytes?.let { Images.importBytes(ctx, it, "icons", 512) }
+                }.getOrNull()
+                if (path != null) onMain {
+                    VelaApp.store.items.firstOrNull { it.id == item.id }?.let { cur -> VelaApp.store.upsert(cur.copy(imagePath = path)) }
+                }
+            }
+        }.start()
     }
 
     private fun onMain(block: () -> Unit) {

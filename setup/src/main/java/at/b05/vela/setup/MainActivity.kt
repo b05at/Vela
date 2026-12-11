@@ -17,11 +17,23 @@ import at.b05.vela.setup.ui.SetupScreen
 
 class MainActivity : ComponentActivity() {
 
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        handleShare(intent)
+    }
+
+    private fun handleShare(i: android.content.Intent?) {
+        if (i?.action == android.content.Intent.ACTION_SEND) {
+            i.getStringExtra(android.content.Intent.EXTRA_TEXT)?.takeIf { it.isNotBlank() }?.let { state.pendingShare = it }
+        }
+    }
+
     private val state by lazy { SetupState(applicationContext) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        handleShare(intent)
         setContent {
             MaterialTheme(
                 colorScheme = lightColorScheme(
@@ -33,6 +45,10 @@ class MainActivity : ComponentActivity() {
                 )
             ) {
                 var screen by remember { mutableStateOf("setup") }
+                // Geteilter Link: sobald verbunden, direkt in „Launcher einrichten“ → Editor
+                androidx.compose.runtime.LaunchedEffect(state.pendingShare, state.connected, state.status) {
+                    if (state.pendingShare != null && state.connected && state.status?.velaVersion != null) screen = "config"
+                }
                 when (screen) {
                     "config" -> ConfigScreen(state) { screen = "setup" }
                     "debloat" -> DebloatScreen(state) { screen = "setup" }

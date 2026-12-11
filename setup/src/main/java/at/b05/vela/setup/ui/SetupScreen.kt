@@ -150,6 +150,14 @@ fun SetupScreen(state: SetupState, onConfigure: () -> Unit, onDebloat: () -> Uni
                     }
                 }
             }
+            state.pendingShare?.let {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer), modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+                    Text(
+                        "Geteilter Link wartet: " + it.take(80) + "\nSobald der Fernseher verbunden ist, öffnet sich der Editor.",
+                        Modifier.padding(12.dp), fontSize = 14.sp,
+                    )
+                }
+            }
             state.notice?.let {
                 Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFE0F2F1)), modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
                     Text(it, Modifier.padding(12.dp), color = Ok, fontWeight = FontWeight.SemiBold)
