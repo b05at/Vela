@@ -46,6 +46,26 @@ class HomeActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val store = VelaApp.store
         store.seedIfFirstRun(this)
+        androidx.core.content.ContextCompat.registerReceiver(
+            this, packageReceiver,
+            android.content.IntentFilter().apply {
+                addAction(Intent.ACTION_PACKAGE_ADDED)
+                addAction(Intent.ACTION_PACKAGE_REMOVED)
+                addAction(Intent.ACTION_PACKAGE_CHANGED)
+                addAction(Intent.ACTION_PACKAGE_REPLACED)
+                addDataScheme("package")
+            },
+            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        // Symbole schon vorab im Hintergrund laden, damit der erste Bildlauf flüssig ist
+        Thread {
+            store.items.forEach { item ->
+                runCatching {
+                    Apps.defaultIcon(this, item)
+                    if (BuildConfig.IS_TV && item.type == at.b05.vela.data.ItemType.APP) Apps.banner(this, item.packageName, item.className)
+                }
+            }
+        }.start()
 
         // Zurück-Taste tut am Startbildschirm nichts
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -123,10 +143,22 @@ class HomeActivity : ComponentActivity() {
         }
     }
 
+    /** Nur bei Installation/Update/Entfernen einer App die Symbole neu laden. */
+    private val packageReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context, intent: Intent) {
+            Apps.clearIconCache()
+            refresh.intValue++
+        }
+    }
+
+    override fun onDestroy() {
+        runCatching { unregisterReceiver(packageReceiver) }
+        super.onDestroy()
+    }
+
     override fun onResume() {
         super.onResume()
         visible = true
-        Apps.clearIconCache()
         refresh.intValue++
         if (BuildConfig.IS_TV) HomeOverrideService.ensureEnabled(this)
     }

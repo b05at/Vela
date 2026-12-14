@@ -102,6 +102,8 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
 import at.b05.vela.HomeOverrideService
 import at.b05.vela.update.AutoUpdate
 import at.b05.vela.data.Apps
@@ -188,10 +190,10 @@ fun TvHomeScreen(
     }
 
     val accent = focused?.let { rememberAccent(it) } ?: Color(0xFF3A4A63)
-    val glow by animateColorAsState(accent, tween(500), label = "glow")
+
 
     Box(Modifier.fillMaxSize()) {
-        TvBackground(look, glow)
+        TvBackground(look, accent)
         Column(Modifier.fillMaxSize()) {
             StatusBar(look, onOpenSettings)
 
@@ -274,7 +276,8 @@ fun TvHomeScreen(
 }
 
 @Composable
-private fun TvBackground(look: Look, glow: Color) {
+private fun TvBackground(look: Look, accent: Color) {
+    val glow = animateColorAsState(accent, tween(500), label = "glow")
     when (look.bgMode) {
         "system" -> Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.25f + look.bgDim)))
         "image" -> {
@@ -287,13 +290,15 @@ private fun TvBackground(look: Look, glow: Color) {
     }
     // Farbiges Leuchten der gewählten App
     Box(
-        Modifier.fillMaxSize().background(
-            Brush.radialGradient(
-                colors = listOf(lerp(glow, Color.Black, 0.35f).copy(alpha = 0.85f), Color.Transparent),
-                center = Offset(520f, 360f),
-                radius = 1100f,
+        Modifier.fillMaxSize().drawBehind {
+            drawRect(
+                Brush.radialGradient(
+                    colors = listOf(lerp(glow.value, Color.Black, 0.35f).copy(alpha = 0.85f), Color.Transparent),
+                    center = Offset(size.width * 0.27f, size.height * 0.33f),
+                    radius = size.maxDimension * 0.6f,
+                )
             )
-        )
+        }
     )
     // Abdunkeln nach rechts unten für Ruhe und Lesbarkeit
     Box(
@@ -601,6 +606,15 @@ private fun InputsDialog(inputs: List<TvInput>, onDismiss: () -> Unit, onPick: (
 // Kacheln
 // ---------------------------------------------------------------------------------------------
 
+private val TileShape = RoundedCornerShape(18.dp)
+
+/** Wackel-Winkel fürs Verschieben (nur aufgerufen, solange verschoben wird). */
+@Composable
+private fun wiggleAngle(): androidx.compose.runtime.State<Float> {
+    val t = rememberInfiniteTransition(label = "wiggle")
+    return t.animateFloat(-1.6f, 1.6f, infiniteRepeatable(tween(130), RepeatMode.Reverse), label = "angle")
+}
+
 private fun isOk(e: KeyEvent) = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
 
 @Composable
@@ -621,13 +635,14 @@ private fun TvTile(
     val scope = rememberCoroutineScope()
     val interaction = remember { MutableInteractionSource() }
     val isFocused by interaction.collectIsFocusedAsState()
-    val scale by animateFloatAsState(
+    // Animationen als State – gelesen erst beim Zeichnen (graphicsLayer), damit nichts neu aufgebaut wird
+    val scale = animateFloatAsState(
         if (isFocused || moving) 1.12f else 1f,
         spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow),
         label = "lift",
     )
-    val elevation by animateDpAsState(if (isFocused) 30.dp else 2.dp, tween(260), label = "shadow")
-    val lift by animateDpAsState(if (isFocused) (-4).dp else 0.dp, spring(dampingRatio = 0.6f), label = "liftY")
+    val elevation = animateDpAsState(if (isFocused) 30.dp else 2.dp, tween(260), label = "shadow")
+    val lift = animateDpAsState(if (isFocused) (-4).dp else 0.dp, spring(dampingRatio = 0.6f), label = "liftY")
     val shine = remember { Animatable(-1f) }
     LaunchedEffect(isFocused) {
         if (isFocused) {
@@ -637,9 +652,8 @@ private fun TvTile(
     }
     val accent = rememberAccent(item) ?: Color(0xFF4A5568)
 
-    // Wackeln beim Verschieben (wie das Neuordnen auf Apple TV)
-    val wiggle = rememberInfiniteTransition(label = "wiggle")
-    val angle by wiggle.animateFloat(-1.6f, 1.6f, infiniteRepeatable(tween(130), RepeatMode.Reverse), label = "angle")
+    // Wackeln beim Verschieben – läuft nur auf der Kachel, die gerade verschoben wird
+    val angle = if (moving) wiggleAngle() else null
 
     // Langes OK: nach 650 ms Verschiebemodus, sonst normaler Klick beim Loslassen
     val press = remember { arrayOfNulls<Job>(1) }
@@ -691,11 +705,16 @@ private fun TvTile(
                     }
                     true
                 }
-                .offset(y = lift)
-                .scale(scale)
-                .rotate(if (moving) angle else 0f)
-                .shadow(elevation, RoundedCornerShape(18.dp), clip = false)
-                .clip(RoundedCornerShape(18.dp))
+                .graphicsLayer {
+                    translationY = lift.value.toPx()
+                    scaleX = scale.value
+                    scaleY = scale.value
+                    rotationZ = angle?.value ?: 0f
+                    shadowElevation = elevation.value.toPx()
+                    shape = TileShape
+                    clip = false
+                }
+                .clip(TileShape)
                 .border(
                     BorderStroke(
                         if (isFocused || moving) 2.dp else 0.dp,
