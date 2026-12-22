@@ -38,7 +38,7 @@ class Store(private val context: Context) {
     fun updateLook(transform: (Look) -> Look) {
         val old = look
         val new = transform(old)
-        if (old.bgImage.isNotBlank() && old.bgImage != new.bgImage) File(old.bgImage).delete()
+        if (old.bgImage.isNotBlank() && old.bgImage != new.bgImage) Images.delete(old.bgImage)
         look = new
         sp.edit().putString("look", new.toJson().toString()).apply()
     }
@@ -46,7 +46,7 @@ class Store(private val context: Context) {
     /** Komplette Liste ersetzen (Konfiguration vom Handy). Bilder entfernter Einträge werden gelöscht. */
     fun replaceItems(list: List<HomeItem>) {
         val keep = list.map { it.imagePath }.toSet()
-        items.filter { it.imagePath.isNotBlank() && it.imagePath !in keep }.forEach { File(it.imagePath).delete() }
+        items.filter { it.imagePath.isNotBlank() && it.imagePath !in keep }.forEach { Images.delete(it.imagePath) }
         saveItems(list)
     }
 
@@ -55,7 +55,7 @@ class Store(private val context: Context) {
         val idx = list.indexOfFirst { it.id == item.id }
         if (idx >= 0) {
             val old = list[idx]
-            if (old.imagePath.isNotBlank() && old.imagePath != item.imagePath) File(old.imagePath).delete()
+            if (old.imagePath.isNotBlank() && old.imagePath != item.imagePath) Images.delete(old.imagePath)
             list[idx] = item
         } else {
             list.add(item)
@@ -65,7 +65,7 @@ class Store(private val context: Context) {
 
     fun remove(id: String) {
         val item = items.firstOrNull { it.id == id } ?: return
-        if (item.imagePath.isNotBlank()) File(item.imagePath).delete()
+        if (item.imagePath.isNotBlank()) Images.delete(item.imagePath)
         saveItems(items.filterNot { it.id == id })
     }
 
@@ -74,8 +74,8 @@ class Store(private val context: Context) {
         val idx = list.indexOfFirst { it.id == id }
         val target = idx + delta
         if (idx < 0 || target !in list.indices) return
-        val it = list.removeAt(idx)
-        list.add(target, it)
+        val moved = list.removeAt(idx)
+        list.add(target, moved)
         saveItems(list)
     }
 

@@ -1,34 +1,26 @@
 package at.b05.vela.ui
 
+import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.focusable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.runtime.mutableStateOf
-import android.widget.Toast
-import at.b05.vela.ScreenLockService
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,7 +30,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -48,25 +40,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -76,18 +61,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import at.b05.vela.ScreenLockService
 import at.b05.vela.data.Apps
 import at.b05.vela.data.HomeItem
-import at.b05.vela.data.IconMode
 import at.b05.vela.data.Images
-import at.b05.vela.data.ItemType
 import at.b05.vela.data.Look
 import at.b05.vela.data.Store
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -100,30 +82,25 @@ fun Look.isDarkBackground(): Boolean = when (bgMode) {
 
 private val TextDark = Color(0xFF1A1A1A)
 
+/**
+ * Startbildschirm für Handy und Tablet (Vela TV hat einen eigenen: [TvHomeScreen]).
+ * Große Kacheln, Uhr oben, optional Dock und App-Übersicht.
+ */
 @Composable
 fun HomeScreen(
     store: Store,
     refreshKey: Int,
-    tv: Boolean,
     onOpenSettings: () -> Unit,
     onLaunch: (HomeItem) -> Unit,
 ) {
     val ctx = LocalContext.current
     val look = store.look
     val items = remember(store.items, refreshKey) { store.items.filter { Apps.isAvailable(ctx, it) } }
-    val firstFocus = remember { FocusRequester() }
 
-    if (tv && items.isNotEmpty()) {
-        LaunchedEffect(items.first().id) {
-            delay(150)
-            runCatching { firstFocus.requestFocus() }
-        }
-    }
-
-    // Handy: Dock unten (Favoriten) und optionale App-Übersicht
-    val dockItems = if (!tv && look.dockEnabled) items.filter { it.dock }.take(5) else emptyList()
-    val gridItems = if (!tv && look.dockEnabled) items.filterNot { it.dock } else items
-    val showDock = !tv && look.dockEnabled && (dockItems.isNotEmpty() || look.drawerEnabled || look.settingsVia == "dock")
+    // Dock unten (Favoriten) und optionale App-Übersicht
+    val dockItems = if (look.dockEnabled) items.filter { it.dock }.take(5) else emptyList()
+    val gridItems = if (look.dockEnabled) items.filterNot { it.dock } else items
+    val showDock = look.dockEnabled && (dockItems.isNotEmpty() || look.drawerEnabled || look.settingsVia == "dock")
     val settingsOnDock = showDock && look.settingsVia == "dock"
     var drawerOpen by remember { mutableStateOf(false) }
 
@@ -132,7 +109,7 @@ fun HomeScreen(
             .fillMaxSize()
             .then(
                 // Doppeltipp auf eine freie Stelle: Bildschirm aus (Kacheln fangen ihre Tipps selbst ab)
-                if (look.doubleTapLock && !tv) Modifier.pointerInput(Unit) {
+                if (look.doubleTapLock) Modifier.pointerInput(Unit) {
                     detectTapGestures(onDoubleTap = {
                         if (!ScreenLockService.lockScreen()) {
                             Toast.makeText(ctx, "Bitte in den Vela-Einstellungen „Bildschirm aus per Doppeltipp“ einrichten", Toast.LENGTH_LONG).show()
@@ -142,7 +119,7 @@ fun HomeScreen(
             )
             .then(
                 // Nach oben wischen öffnet die App-Übersicht
-                if (look.drawerEnabled && !tv) Modifier.pointerInput(Unit) {
+                if (look.drawerEnabled) Modifier.pointerInput(Unit) {
                     var total = 0f
                     detectVerticalDragGestures(
                         onDragStart = { total = 0f },
@@ -157,9 +134,9 @@ fun HomeScreen(
             Modifier
                 .fillMaxSize()
                 .systemBarsPadding()
-                .padding(horizontal = if (tv) 48.dp else 16.dp)
+                .padding(horizontal = 16.dp)
         ) {
-            Header(look, tv, onOpenSettings, holdEnabled = !settingsOnDock)
+            Header(look, onOpenSettings, holdEnabled = !settingsOnDock)
             if (items.isEmpty()) {
                 Column(
                     Modifier.weight(1f).fillMaxWidth().padding(24.dp),
@@ -178,19 +155,15 @@ fun HomeScreen(
                     }
                 }
             } else {
-                val gap = if (tv) 24.dp else 16.dp
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(look.columns),
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     contentPadding = PaddingValues(top = 8.dp, bottom = if (showDock) 12.dp else 32.dp),
-                    verticalArrangement = Arrangement.spacedBy(gap),
-                    horizontalArrangement = Arrangement.spacedBy(gap),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    itemsIndexed(gridItems, key = { _, it -> it.id }) { index, item ->
-                        HomeTile(
-                            item, look, tv,
-                            modifier = if (index == 0) Modifier.focusRequester(firstFocus) else Modifier,
-                        ) { onLaunch(item) }
+                    items(gridItems, key = { it.id }) { item ->
+                        HomeTile(item, look) { onLaunch(item) }
                     }
                 }
             }
@@ -204,7 +177,7 @@ fun HomeScreen(
                     onOpenDrawer = { drawerOpen = true },
                     onOpenSettings = onOpenSettings,
                 )
-            } else if (look.drawerEnabled && !tv) {
+            } else if (look.drawerEnabled) {
                 // ohne Dock: kleiner Knopf unten für alle Apps
                 Box(Modifier.fillMaxWidth().padding(bottom = 12.dp), contentAlignment = Alignment.Center) {
                     DrawerButton(look) { drawerOpen = true }
@@ -246,10 +219,10 @@ private fun HomeBackground(look: Look) {
 
 /**
  * Kopfzeile mit Uhr und Datum. Versteckter Zugang zu den Einstellungen:
- * 3 Sekunden gedrückt halten (Handy: Finger, TV: OK-Taste) – ein Kreis zeigt den Fortschritt.
+ * 3 Sekunden gedrückt halten – ein Kreis zeigt den Fortschritt. Wischen bricht ab.
  */
 @Composable
-private fun Header(look: Look, tv: Boolean, onOpenSettings: () -> Unit, holdEnabled: Boolean = true) {
+private fun Header(look: Look, onOpenSettings: () -> Unit, holdEnabled: Boolean) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -260,27 +233,9 @@ private fun Header(look: Look, tv: Boolean, onOpenSettings: () -> Unit, holdEnab
     val scope = rememberCoroutineScope()
     val hold = remember { Animatable(0f) }
     val holdJob = remember { arrayOfNulls<Job>(1) }
-    fun startHold() {
-        holdJob[0]?.cancel()
-        holdJob[0] = scope.launch {
-            hold.snapTo(0f)
-            hold.animateTo(1f, tween(durationMillis = 3000, easing = LinearEasing))
-            onOpenSettings()
-        }
-    }
-    fun stopHold() {
-        holdJob[0]?.cancel()
-        holdJob[0] = null
-        scope.launch { hold.snapTo(0f) }
-    }
-
-    val interaction = remember { MutableInteractionSource() }
-    val focused by interaction.collectIsFocusedAsState()
     val dark = look.isDarkBackground()
     val textColor = if (dark) Color.White else TextDark
     val shadow = if (look.bgMode != "color") Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 10f) else null
-    val clockSize = if (tv) 72.sp else 64.sp
-    val dateSize = if (tv) 28.sp else 24.sp
 
     Box(
         Modifier
@@ -290,44 +245,34 @@ private fun Header(look: Look, tv: Boolean, onOpenSettings: () -> Unit, holdEnab
                 if (!holdEnabled) return@pointerInput
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
-                    startHold()
+                    holdJob[0]?.cancel()
+                    holdJob[0] = scope.launch {
+                        hold.snapTo(0f)
+                        hold.animateTo(1f, tween(durationMillis = 3000, easing = LinearEasing))
+                        onOpenSettings()
+                    }
                     // wischt der Finger, ist es kein Gedrückthalten (ältere Personen streichen oft über den Bildschirm)
                     waitForUpWithoutMove(down.position, viewConfiguration.touchSlop)
-                    stopHold()
+                    holdJob[0]?.cancel()
+                    scope.launch { hold.snapTo(0f) }
                 }
             }
-            .then(
-                if (tv) Modifier
-                    .onPreviewKeyEvent { e ->
-                        if (e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter) {
-                            if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) startHold()
-                            if (e.type == KeyEventType.KeyUp) stopHold()
-                            true
-                        } else false
-                    }
-                    .focusable(interactionSource = interaction)
-                else Modifier
-            )
-            .padding(vertical = if (tv) 20.dp else 12.dp),
+            .padding(vertical = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             if (look.showClock) {
                 Text(
                     SimpleDateFormat("HH:mm", Locale.GERMAN).format(Date(now)),
-                    style = TextStyle(fontSize = clockSize, fontWeight = FontWeight.Bold, color = textColor, shadow = shadow),
+                    style = TextStyle(fontSize = 64.sp, fontWeight = FontWeight.Bold, color = textColor, shadow = shadow),
+                    maxLines = 1, softWrap = false,
                 )
             }
             if (look.showDate) {
                 Text(
                     SimpleDateFormat("EEEE, d. MMMM", Locale.GERMAN).format(Date(now)),
-                    style = TextStyle(fontSize = dateSize, fontWeight = FontWeight.Medium, color = textColor, shadow = shadow),
-                )
-            }
-            if (tv && focused) {
-                Text(
-                    "OK 3 Sekunden halten für Einstellungen",
-                    style = TextStyle(fontSize = 16.sp, color = textColor.copy(alpha = 0.8f), shadow = shadow),
+                    style = TextStyle(fontSize = 24.sp, fontWeight = FontWeight.Medium, color = textColor, shadow = shadow),
+                    maxLines = 1,
                 )
             }
         }
@@ -345,7 +290,6 @@ private fun Header(look: Look, tv: Boolean, onOpenSettings: () -> Unit, holdEnab
 /** Farben einer Kachel je nach Kachelstil. */
 private data class TileColors(val container: Color, val text: Color, val border: BorderStroke?, val textShadow: Shadow?)
 
-@Composable
 private fun tileColors(look: Look, accent: Color?): TileColors = when (look.tileStyle) {
     "glass" -> TileColors(
         container = Color.White.copy(alpha = 0.18f),
@@ -364,55 +308,31 @@ private fun tileColors(look: Look, accent: Color?): TileColors = when (look.tile
 }
 
 @Composable
-private fun HomeTile(item: HomeItem, look: Look, tv: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val ctx = LocalContext.current
+private fun HomeTile(item: HomeItem, look: Look, onClick: () -> Unit) {
     val base = when (look.columns) {
         1 -> 112
         2 -> 96
         3 -> 76
-        else -> if (tv) 72 else 56
+        else -> 56
     }
     val iconSize = (base * look.iconScale).dp
-    val accent = rememberAccent(item)
-    val colors = tileColors(look, accent)
-
-    val interaction = remember { MutableInteractionSource() }
-    val focused by interaction.collectIsFocusedAsState()
-    val scale by animateFloatAsState(if (focused) 1.07f else 1f, label = "tileScale")
-    val focusBorder = if (focused) BorderStroke(4.dp, if (look.isDarkBackground()) Color.White else Color(0xFF1565C0)) else colors.border
-
-    // TV: wenn die App ein Banner hat, wird es wie im TV-Menü groß gezeigt
-    val banner by produceState(initialValue = null as androidx.compose.ui.graphics.ImageBitmap?, item.packageName, item.className, tv, item.iconMode) {
-        value = if (tv && item.iconMode == IconMode.DEFAULT && item.type == ItemType.APP) {
-            withContext(Dispatchers.IO) { Apps.banner(ctx, item.packageName, item.className) }
-        } else null
-    }
+    val colors = tileColors(look, rememberAccent(item))
 
     Surface(
         onClick = onClick,
-        modifier = modifier.scale(scale),
         shape = RoundedCornerShape(24.dp),
         color = colors.container,
-        border = focusBorder,
-        shadowElevation = if (look.tileStyle == "glass") 0.dp else if (focused) 10.dp else 3.dp,
-        interactionSource = interaction,
+        border = colors.border,
+        shadowElevation = if (look.tileStyle == "glass") 0.dp else 3.dp,
     ) {
         Column(
-            Modifier.fillMaxWidth().padding(vertical = if (banner != null) 12.dp else 18.dp, horizontal = if (banner != null) 12.dp else 8.dp),
+            Modifier.fillMaxWidth().padding(vertical = 18.dp, horizontal = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            val b = banner
-            if (b != null) {
-                Image(
-                    b, contentDescription = null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp)),
-                )
-            } else {
-                ItemIcon(item, iconSize)
-            }
+            ItemIcon(item, iconSize)
             if (look.showLabels) {
                 Spacer(Modifier.height(10.dp))
-                val fs = (if (look.columns >= 4 && !tv) 16f else 21f) * look.textScale
+                val fs = (if (look.columns >= 4) 16f else 21f) * look.textScale
                 Text(
                     item.label,
                     style = TextStyle(
@@ -432,10 +352,7 @@ private fun HomeTile(item: HomeItem, look: Look, tv: Boolean, modifier: Modifier
 }
 
 /** Wartet auf das Loslassen – kehrt aber sofort zurück, sobald der Finger mehr als [slop] wischt. */
-internal suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.waitForUpWithoutMove(
-    start: androidx.compose.ui.geometry.Offset,
-    slop: Float,
-) {
+internal suspend fun AwaitPointerEventScope.waitForUpWithoutMove(start: Offset, slop: Float) {
     while (true) {
         val change = awaitPointerEvent().changes.firstOrNull() ?: return
         if (!change.pressed) return

@@ -14,7 +14,19 @@ import java.util.UUID
 /** Bilder (Symbole, Hintergrund) werden verkleinert in den App-Speicher kopiert. */
 object Images {
 
-    private val cache = HashMap<String, ImageBitmap?>()
+    /** Bild löschen und aus dem Zwischenspeicher entfernen. */
+    fun delete(path: String) {
+        if (path.isBlank()) return
+        cache.remove(path)
+        File(path).delete()
+    }
+
+    /** Begrenzter Zwischenspeicher (nach Größe in KB) – sonst bleiben alte Hintergründe im Speicher. */
+    private val cache = object : android.util.LruCache<String, ImageBitmap>(
+        (Runtime.getRuntime().maxMemory() / 1024 / 8).toInt()
+    ) {
+        override fun sizeOf(key: String, value: ImageBitmap): Int = (value.width * value.height * 4 / 1024).coerceAtLeast(1)
+    }
 
     private fun dir(ctx: Context, sub: String) = File(ctx.filesDir, sub).apply { mkdirs() }
 
@@ -50,9 +62,9 @@ object Images {
 
     fun load(path: String): ImageBitmap? {
         if (path.isBlank()) return null
-        synchronized(cache) { if (cache.containsKey(path)) return cache[path] }
+        cache.get(path)?.let { return it }
         val img = runCatching { BitmapFactory.decodeFile(path)?.asImageBitmap() }.getOrNull()
-        synchronized(cache) { if (img != null) cache[path] = img }
+        if (img != null) cache.put(path, img)
         return img
     }
 }

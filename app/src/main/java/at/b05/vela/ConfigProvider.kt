@@ -112,7 +112,15 @@ class ConfigProvider : ContentProvider() {
     /** Übernimmt Symbole und Darstellung auf dem Hauptthread (Compose-State). */
     private fun importConfig(o: JSONObject) {
         val store = VelaApp.store
-        val items = o.optJSONArray("items")?.let { arr -> (0 until arr.length()).map { HomeItem.fromJson(arr.getJSONObject(it)) } }
+        val iconDir = File(context!!.filesDir, "icons").canonicalPath + File.separator
+        val items = o.optJSONArray("items")?.let { arr ->
+            (0 until arr.length()).map { HomeItem.fromJson(arr.getJSONObject(it)) }.map { item ->
+                // Bildpfade kommen von außen: nur Dateien im eigenen icons-Ordner zulassen
+                val path = item.imagePath
+                if (path.isBlank() || runCatching { File(path).canonicalPath.startsWith(iconDir) }.getOrDefault(false)) item
+                else item.copy(imagePath = "")
+            }
+        }
         val look = o.optJSONObject("look")?.let { Look.fromJson(it) }
         val done = CountDownLatch(1)
         Handler(Looper.getMainLooper()).post {

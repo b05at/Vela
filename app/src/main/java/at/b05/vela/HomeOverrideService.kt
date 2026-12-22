@@ -126,6 +126,8 @@ class HomeOverrideService : AccessibilityService() {
          */
         fun setSleepTimer(ctx: Context, minutes: Int): Boolean {
             ensureEnabled(ctx)
+            // Ohne laufenden (oder gerade startenden) Dienst würde der Ring einen Timer zeigen, der nie auslöst
+            if (minutes > 0 && instance == null && !isServiceEnabled(ctx)) return false
             setSleepAt(ctx, if (minutes > 0) System.currentTimeMillis() + minutes * 60_000L else 0L)
             ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt("sleep_total", minutes).apply()
             val svc = instance ?: return minutes <= 0
@@ -182,7 +184,11 @@ class HomeOverrideService : AccessibilityService() {
             ctx.packageManager.queryIntentActivities(
                 Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_ALL
             ).map { it.activityInfo.packageName }
-                .filter { it != ctx.packageName && it != "android" && !it.contains("settings", ignoreCase = true) }
+                .filter {
+                    it != ctx.packageName && it != "android" &&
+                        !it.contains("settings", ignoreCase = true) &&
+                        !it.contains("setupwraith", ignoreCase = true) && !it.contains("setupwizard", ignoreCase = true)
+                }
                 .toSet()
         }.getOrDefault(emptySet())
     }

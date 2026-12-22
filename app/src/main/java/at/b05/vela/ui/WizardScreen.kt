@@ -139,7 +139,12 @@ fun WizardScreen(
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { u ->
         if (u != null) scope.launch {
             val p = withContext(Dispatchers.IO) { Images.importUri(ctx, u, "icons", 512) }
-            if (p != null) { customPath = p; choice = IconChoice.CUSTOM }
+            if (p != null) {
+                val previous = customPath
+                if (previous.isNotBlank() && previous != existing?.imagePath) Images.delete(previous)
+                customPath = p
+                choice = IconChoice.CUSTOM
+            }
             else Toast.makeText(ctx, "Bild konnte nicht geladen werden", Toast.LENGTH_SHORT).show()
         }
     }
@@ -261,9 +266,20 @@ fun WizardScreen(
         return
     }
 
+    /** Heruntergeladene/gewählte Bilder, die am Ende nicht verwendet werden, wieder löschen. */
+    fun discardUnused(keep: String) {
+        val original = existing?.imagePath.orEmpty()
+        listOfNotNull(thumbPath, favPath, customPath.takeIf { it.isNotBlank() })
+            .filter { it != keep && it != original }
+            .forEach { Images.delete(it) }
+    }
+
     val minStep = if (existing != null) 3 else 1
     fun goBack() {
-        if (isApp || step <= minStep) onCancel() else step = if (web && step == 3) 1 else step - 1
+        if (isApp || step <= minStep) {
+            discardUnused(keep = "")
+            onCancel()
+        } else step = if (web && step == 3) 1 else step - 1
     }
     BackHandler { goBack() }
 
@@ -472,7 +488,9 @@ fun WizardScreen(
                     Spacer(Modifier.height(8.dp))
                     Button(
                         onClick = {
-                            store.upsert(buildItem())
+                            val item = buildItem()
+                            store.upsert(item)
+                            discardUnused(keep = item.imagePath)
                             onDone()
                         },
                         enabled = name.isNotBlank() && (isApp || uri.isNotBlank()),

@@ -100,7 +100,6 @@ class HomeActivity : ComponentActivity() {
                     HomeScreen(
                         store = store,
                         refreshKey = refresh.intValue,
-                        tv = false,
                         onOpenSettings = { openSettings() },
                         onLaunch = { launch(it) },
                     )
