@@ -3,9 +3,6 @@ package at.b05.vela
 import android.content.Intent
 import android.graphics.drawable.ColorDrawable
 import android.view.WindowManager
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import android.os.Bundle
 import android.os.SystemClock
 import android.widget.Toast
@@ -21,12 +18,11 @@ import androidx.compose.foundation.LocalOverscrollConfiguration
 import androidx.compose.runtime.mutableIntStateOf
 import at.b05.vela.data.Apps
 import at.b05.vela.data.HomeItem
-import at.b05.vela.ui.HomeScreen
 import at.b05.vela.ui.TvHomeScreen
 import at.b05.vela.ui.VelaTheme
 import at.b05.vela.ui.isDarkBackground
 
-/** Der eigentliche Startbildschirm – bewusst ohne App-Übersicht. */
+/** Startbildschirm von Vela TV – bewusst ohne App-Übersicht. */
 @OptIn(ExperimentalFoundationApi::class)
 class HomeActivity : ComponentActivity() {
 
@@ -62,7 +58,7 @@ class HomeActivity : ComponentActivity() {
             store.items.forEach { item ->
                 runCatching {
                     Apps.defaultIcon(this, item)
-                    if (BuildConfig.IS_TV && item.type == at.b05.vela.data.ItemType.APP) Apps.banner(this, item.packageName, item.className)
+                    if (item.type == at.b05.vela.data.ItemType.APP) Apps.banner(this, item.packageName, item.className)
                 }
             }
         }.start()
@@ -79,8 +75,6 @@ class HomeActivity : ComponentActivity() {
                 val dark = store.look.isDarkBackground()
                 val systemWallpaper = store.look.bgMode == "system"
                 LaunchedEffect(systemWallpaper) { applyWallpaperMode(systemWallpaper) }
-                val hideBar = store.look.hideTaskbar
-                LaunchedEffect(hideBar) { applySystemBars() }
                 LaunchedEffect(dark) {
                     val transparent = android.graphics.Color.TRANSPARENT
                     enableEdgeToEdge(
@@ -88,22 +82,13 @@ class HomeActivity : ComponentActivity() {
                         navigationBarStyle = if (dark) SystemBarStyle.dark(transparent) else SystemBarStyle.light(transparent, transparent),
                     )
                 }
-                if (BuildConfig.IS_TV) {
-                    TvHomeScreen(
-                        store = store,
-                        refreshKey = refresh.intValue,
-                        homeKey = homePressed.intValue,
-                        onOpenSettings = { openSettings() },
-                        onLaunch = { launch(it) },
-                    )
-                } else {
-                    HomeScreen(
-                        store = store,
-                        refreshKey = refresh.intValue,
-                        onOpenSettings = { openSettings() },
-                        onLaunch = { launch(it) },
-                    )
-                }
+                TvHomeScreen(
+                    store = store,
+                    refreshKey = refresh.intValue,
+                    homeKey = homePressed.intValue,
+                    onOpenSettings = { openSettings() },
+                    onLaunch = { launch(it) },
+                )
               }
             }
         }
@@ -114,32 +99,6 @@ class HomeActivity : ComponentActivity() {
         // Nur wenn Vela schon zu sehen war: erneutes Drücken von Home springt an den Anfang.
         // Beim Zurückkommen aus einer App bleibt die zuletzt gewählte App ausgewählt.
         if (visible) homePressed.intValue++
-    }
-
-    private val isTablet get() = resources.configuration.smallestScreenWidthDp >= 600
-
-    /**
-     * Tablets (z. B. Lenovo): Die System-Taskleiste blendet sich beim Zurückkehren aus der App-Übersicht
-     * manchmal über Vela ein. Am Startbildschirm wird sie deshalb ausgeblendet – Wischen vom Rand holt sie kurz zurück.
-     */
-    private fun applySystemBars() {
-        if (BuildConfig.IS_TV) return
-        val c = WindowCompat.getInsetsController(window, window.decorView)
-        if (isTablet && VelaApp.store.look.hideTaskbar) {
-            c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            c.hide(WindowInsetsCompat.Type.navigationBars())
-        } else {
-            c.show(WindowInsetsCompat.Type.navigationBars())
-        }
-    }
-
-    override fun onWindowFocusChanged(hasFocus: Boolean) {
-        super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) {
-            applySystemBars()
-            // nach der Rückkehr aus der App-Übersicht blendet das System die Leiste teils verzögert ein
-            window.decorView.postDelayed({ applySystemBars() }, 400)
-        }
     }
 
     /** Nur bei Installation/Update/Entfernen einer App die Symbole neu laden. */
@@ -159,7 +118,7 @@ class HomeActivity : ComponentActivity() {
         super.onResume()
         visible = true
         refresh.intValue++
-        if (BuildConfig.IS_TV) HomeOverrideService.ensureEnabled(this)
+        HomeOverrideService.ensureEnabled(this)
     }
 
     /** Systemhintergrund: Fenster durchsichtig machen, damit Android das Hintergrundbild darunter zeichnet. */

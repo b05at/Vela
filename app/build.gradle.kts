@@ -13,26 +13,14 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "at.b05.vela"
+        // Nur noch Android TV (App-ID unverändert, damit installierte Geräte weiter Updates bekommen)
+        applicationId = "at.b05.vela.tv"
         minSdk = 29          // Android 10
         targetSdk = 34
         versionCode = shVersionCode
         versionName = shVersionName
         buildConfigField("String", "UPDATE_REPO", "\"b05at/Vela\"")
-    }
-
-    // Zwei Varianten: Handy/Tablet und Android TV (eigene App-ID, beide parallel installierbar)
-    flavorDimensions += "device"
-    productFlavors {
-        create("phone") {
-            dimension = "device"
-            buildConfigField("Boolean", "IS_TV", "false")
-        }
-        create("tv") {
-            dimension = "device"
-            applicationIdSuffix = ".tv"
-            buildConfigField("Boolean", "IS_TV", "true")
-        }
+        buildConfigField("Boolean", "IS_TV", "true")
     }
 
     signingConfigs {

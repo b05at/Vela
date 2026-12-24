@@ -10,6 +10,13 @@
     <!-- Ein Launcher muss alle installierten Apps sehen und Deeplink-Ziele auflösen können -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
+    <!-- Wird von „Vela Setup“ per ADB erteilt: Home-Dienst selbst einschalten, Werbeblocker (Privates DNS) -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
+
+    <!-- Android TV: Fernbedienung statt Touch -->
+    <uses-feature android:name="android.software.leanback" android:required="false" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
     <application
         android:name=".VelaApp"
@@ -17,6 +24,7 @@
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:banner="@drawable/tv_banner"
         android:supportsRtl="true"
         android:theme="@style/Theme.Vela">
 
@@ -39,7 +47,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Einstellungen: erscheint als "App" des Launchers und nimmt geteilte Links an -->
+        <!-- Einstellungen: erscheinen in der TV-App-Liste und nehmen geteilte Links an -->
         <activity
             android:name=".SettingsActivity"
             android:exported="true"
@@ -51,6 +59,7 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
             <intent-filter android:label="@string/share_label">
                 <action android:name="android.intent.action.SEND" />
@@ -58,6 +67,20 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+
+        <!-- Home-Taste übernehmen (wie Projectivy) und Schlaf-Timer -->
+        <service
+            android:name=".HomeOverrideService"
+            android:exported="true"
+            android:label="@string/override_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/home_override" />
+        </service>
 
         <receiver
             android:name=".update.InstallResultReceiver"

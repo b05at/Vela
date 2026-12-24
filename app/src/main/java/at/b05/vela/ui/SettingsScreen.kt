@@ -69,7 +69,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import at.b05.vela.BuildConfig
 import at.b05.vela.HomeOverrideService
-import at.b05.vela.ScreenLockService
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.ui.text.font.FontFamily
 import kotlinx.coroutines.delay
@@ -271,11 +270,6 @@ private fun MainSettings(
                         onDown = { store.move(item.id, 1) },
                         onEdit = { onEdit(item) },
                         onDelete = { confirmDelete = item },
-                        onToggleDock = if (!BuildConfig.IS_TV && look.dockEnabled) ({
-                            if (!store.setDock(item.id, !item.dock)) {
-                                Toast.makeText(ctx, "Im Dock haben höchstens 5 Symbole Platz", Toast.LENGTH_SHORT).show()
-                            }
-                        }) else null,
                     )
                 }
             }
@@ -283,8 +277,6 @@ private fun MainSettings(
             // ---- Home-Taste (nur TV) ----
             if (BuildConfig.IS_TV) HomeButtonSection()
             if (BuildConfig.IS_TV) StatusBarSection(store)
-            if (!BuildConfig.IS_TV) LayoutSection(store)
-            if (!BuildConfig.IS_TV) ScreenOffSection(store)
 
             // ---- Darstellung ----
             Section("Darstellung") {
@@ -471,7 +463,6 @@ private fun ItemRow(
     onDown: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
-    onToggleDock: (() -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
     val subtitle = remember(item) {
@@ -499,18 +490,7 @@ private fun ItemRow(
             Text(item.label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(subtitle, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (onToggleDock != null) {
-            IconButton(onClick = onToggleDock) {
-                Icon(
-                    Icons.Filled.Dock, if (item.dock) "Aus dem Dock nehmen" else "Ins Dock legen",
-                    tint = if (item.dock) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                )
-            }
-        }
-        IconButton(onClick = onUp, enabled = canUp) { Icon(Icons.Filled.KeyboardArrowUp, "Nach oben") }
-        IconButton(onClick = onDown, enabled = canDown) { Icon(Icons.Filled.KeyboardArrowDown, "Nach unten") }
-        // Bearbeiten: Tipp auf die Zeile; der Stift nur, wenn genug Platz ist
-        if (onToggleDock == null) IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, "Bearbeiten") }
+        IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, "Bearbeiten") }
         IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, "Entfernen") }
     }
 }
@@ -607,98 +587,4 @@ private fun moveBar(store: Store, all: List<String>, index: Int, delta: Int) {
     val x = list.removeAt(index)
     list.add(j, x)
     store.updateLook { it.copy(barOrder = list.joinToString(",")) }
-}
-
-/** Handy: Bildschirm per Doppeltipp ausschalten. */
-@Composable
-private fun ScreenOffSection(store: Store) {
-    val ctx = LocalContext.current
-    val look = store.look
-    var serviceOn by remember { mutableStateOf(ScreenLockService.isEnabled(ctx)) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            serviceOn = ScreenLockService.isEnabled(ctx)
-            delay(1500)
-        }
-    }
-    Section("Bildschirm") {
-        SwitchRow("Doppeltippen schaltet den Bildschirm aus", look.doubleTapLock) { on ->
-            store.updateLook { it.copy(doubleTapLock = on) }
-            if (on && !ScreenLockService.isEnabled(ctx)) {
-                runCatching {
-                    ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                }
-            }
-        }
-        if (look.doubleTapLock) {
-            if (serviceOn) {
-                Text("✓ Eingerichtet – doppelt auf eine freie Stelle am Startbildschirm tippen.", color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.SemiBold)
-            } else {
-                Text(
-                    "Noch einmalig einschalten: Bedienungshilfen → „Vela – Bildschirm aus per Doppeltipp“ → an. " +
-                        "Ist der Eintrag ausgegraut, zuerst in den App-Infos von Vela oben rechts (⋮) " +
-                        "„Eingeschränkte Einstellungen zulassen“ wählen.",
-                    fontSize = 14.sp,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = {
-                        runCatching { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                    }) { Text("Bedienungshilfen") }
-                    OutlinedButton(onClick = {
-                        runCatching {
-                            ctx.startActivity(
-                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${ctx.packageName}"))
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            )
-                        }
-                    }) { Text("App-Infos") }
-                }
-            }
-        }
-    }
-}
-
-/** Handy: Dock, Zugang zu den Einstellungen und App-Übersicht. */
-@Composable
-private fun LayoutSection(store: Store) {
-    val look = store.look
-    Section("Dock & App-Übersicht") {
-        SwitchRow("Dock unten anzeigen", look.dockEnabled) { v ->
-            store.updateLook { it.copy(dockEnabled = v, settingsVia = if (!v) "clock" else it.settingsVia) }
-        }
-        if (look.dockEnabled) {
-            Text(
-                "Ins Dock legen: in der Symbol-Liste oben auf das Dock-Symbol neben einem Eintrag tippen (bis zu 5).",
-                fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text("Einstellungen öffnen mit")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = look.settingsVia != "dock",
-                    onClick = { store.updateLook { it.copy(settingsVia = "clock") } },
-                    label = { Text("Uhr 3 s halten") },
-                )
-                FilterChip(
-                    selected = look.settingsVia == "dock",
-                    onClick = { store.updateLook { it.copy(settingsVia = "dock") } },
-                    label = { Text("Dock 3 s halten") },
-                )
-            }
-        }
-        SwitchRow("App-Übersicht (alle Apps)", look.drawerEnabled) { v -> store.updateLook { it.copy(drawerEnabled = v) } }
-        if (LocalConfiguration.current.smallestScreenWidthDp >= 600) {
-            SwitchRow("System-Taskleiste am Startbildschirm ausblenden", look.hideTaskbar) { v -> store.updateLook { it.copy(hideTaskbar = v) } }
-            Text(
-                "Verhindert, dass sich auf Tablets (z. B. Lenovo) das Original-Dock einblendet. Vom unteren Rand wischen holt die Leiste kurz zurück.",
-                fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        if (look.drawerEnabled) {
-            Text(
-                "Öffnen: am Startbildschirm nach oben wischen oder auf „Alle Apps“ tippen. " +
-                    "In der Übersicht eine App lange drücken, um sie auf den Startbildschirm zu legen.",
-                fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
 }

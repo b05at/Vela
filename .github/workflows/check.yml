@@ -17,4 +17,4 @@ jobs:
       - name: Bauen
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon :app:assemblePhoneRelease :app:assembleTvRelease :setup:assembleRelease
+          ./gradlew --no-daemon :app:assembleRelease :setup:assembleRelease

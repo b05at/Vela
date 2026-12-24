@@ -80,6 +80,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -127,6 +128,12 @@ import java.util.Date
 import java.util.Locale
 
 private val White60 = Color.White.copy(alpha = 0.6f)
+
+/** Ob Texte auf dem Hintergrund hell dargestellt werden müssen. */
+fun Look.isDarkBackground(): Boolean = when (bgMode) {
+    "image", "system" -> true
+    else -> androidx.compose.ui.graphics.Color(bgColor).luminance() < 0.45f
+}
 
 /**
  * Vela TV im Apple-TV-Stil:
